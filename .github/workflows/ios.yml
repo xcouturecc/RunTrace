@@ -17,7 +17,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 18
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Check formats, duplicate handling and training logic
@@ -44,7 +44,35 @@ jobs:
         run: |
           set -o pipefail
           xcrun simctl boot "$SIM" || xcrun simctl bootstatus "$SIM"
-          xcodebuild -project RunTrace.xcodeproj -scheme RunTrace -configuration Debug -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" build-for-testing -quiet
+          xcodebuild -project RunTrace.xcodeproj -scheme RunTrace -configuration Debug -destination "platform=iOS Simulator,arch=arm64,id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" ONLY_ACTIVE_ARCH=YES build-for-testing -quiet
+      - name: Package simulator application
+        run: |
+          set -eu
+          mkdir -p Packages
+          ditto -c -k --keepParent "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/RunTrace.app" Packages/RunTrace-Simulator.zip
+          unzip -tq Packages/RunTrace-Simulator.zip
+      - name: Build unsigned iPhone app on GitHub
+        run: |
+          set -eu
+          xcodebuild -project RunTrace.xcodeproj -scheme RunTrace -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/device" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build -quiet
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          app="$RUNNER_TEMP/ipa/Payload/RunTrace.app"
+          ditto "$RUNNER_TEMP/device/Build/Products/Release-iphoneos/RunTrace.app" "$app"
+          test -x "$app/RunTrace"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = 'studio.runtrace.mobile'
+          test "$(plutil -extract DTPlatformName raw "$app/Info.plist")" = 'iphoneos'
+          xcrun lipo -verify_arch arm64 "$app/RunTrace"
+          ditto -c -k --keepParent "$RUNNER_TEMP/ipa/Payload" Packages/RunTrace-unsigned.ipa
+          unzip -tq Packages/RunTrace-unsigned.ipa
+          cd Packages
+          shasum -a 256 RunTrace-unsigned.ipa RunTrace-Simulator.zip > SHA256SUMS
+          echo 'Unsigned device build. Requires your own Apple signing with HealthKit. Simulator zip is separate.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: RunTrace-iOS
+          path: Packages/
+          if-no-files-found: error
+          retention-days: 14
       - name: Capture synthetic previews
         run: |
           set -eu
@@ -62,12 +90,12 @@ jobs:
           xcrun simctl io "$SIM" screenshot Preview/dark.png
           xcrun simctl ui "$SIM" appearance light
           xcrun simctl terminate "$SIM" studio.runtrace.mobile
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: RunTrace-Previews
           path: Preview/*.png
           retention-days: 7
       - name: Exercise dashboard, check-ins and sample isolation
         run: |
-          xcodebuild -project RunTrace.xcodeproj -scheme RunTrace -configuration Debug -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" -parallel-testing-enabled NO test-without-building
+          xcodebuild -project RunTrace.xcodeproj -scheme RunTrace -configuration Debug -destination "platform=iOS Simulator,arch=arm64,id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" -parallel-testing-enabled NO test-without-building
 

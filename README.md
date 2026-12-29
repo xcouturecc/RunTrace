@@ -25,6 +25,19 @@
 
 同源标识相同或起始时间、距离和时长接近的记录会尝试合并，并补全缺失的轨迹和心率。请保留原始文件，去重存在误差。单文件最大 32 MB，每批最多 250 个文件、128 MB。请勿将真实运动导出文件提交到仓库。
 
+## 在 GitHub 构建和下载
+
+打开 [RunTrace iOS](https://github.com/xcouturecc/RunTrace/actions/workflows/ios.yml)，选择最近通过的运行记录。进入 Artifacts 后可下载下列压缩包。
+
+| 构建产物 | 用途 |
+| --- | --- |
+| RunTrace-iOS | 含真机 Release 版 RunTrace-unsigned.ipa、调试用 RunTrace-Simulator.zip 和 SHA256SUMS，保留 14 天 |
+| RunTrace-Previews | 首页、跑步记录、足迹、教练和深色首页的模拟器截图，保留 7 天 |
+
+真机 IPA **尚未签名**，无法直接安装。需要在自己的 Apple Developer 团队下配置应用标识、HealthKit 能力、证书和匹配的描述文件。模拟器包仅适用于匹配的 iOS 模拟器。工作流不会上传至 TestFlight，也不会创建公开 Release。不要将签名材料提交至 Git。
+
+主分支的代码变更和 Pull Request 会触发工作流。仅变更文档时可手动点击 Run workflow。标准托管 macOS 运行器使用私有仓库所属账号的 Actions 配额。
+
 ## 开发与验证
 
 在 Xcode 26 或更高版本中打开 `RunTrace.xcodeproj`，选择 RunTrace scheme。真机测试需配置自己的签名团队、唯一 Bundle ID 和 HealthKit 权限。源代码没有外部包依赖。

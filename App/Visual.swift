@@ -28,9 +28,6 @@ extension View {
       .background(Color.tile, in: RoundedRectangle(cornerRadius: 26))
       .shadow(color: .black.opacity(0.043), radius: 12, y: 5)
   }
-  func roundIcon(_ icon: String) -> some View {
-    self.overlay { Image(systemName: icon).font(.system(size: 17, weight: .semibold)) }
-  }
 }
 
 struct Brand: View {

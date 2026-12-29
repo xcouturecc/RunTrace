@@ -255,13 +255,9 @@ struct CalendarTile: View {
         ForEach(0..<12, id: \.self) { col in
           VStack(spacing: 5) {
             ForEach(0..<7, id: \.self) { row in
-              let d = day(col * 7 + row - 83, from: store.now)
-              let km = counts[d] ?? 0
-              RoundedRectangle(cornerRadius: 4).fill(
-                km == 0 ? Color.sub.opacity(0.1) : Color.leaf.opacity(min(1, 0.28 + km / 15))
-              )
-              .aspectRatio(1.3, contentMode: .fit)
-              .accessibilityLabel(Fmt.date(d, "M月d日") + " " + Fmt.km(km) + " 公里")
+              let offset: Int = col * 7 + row - 83
+              let date: Date = day(offset, from: store.now)
+              CalendarDay(date: date, distance: counts[date] ?? 0.0)
             }
           }
         }
@@ -272,5 +268,22 @@ struct CalendarTile: View {
         Text("今天 ↗")
       }.font(.caption).foregroundStyle(Color.sub)
     }.panel()
+  }
+}
+
+private struct CalendarDay: View {
+  let date: Date
+  let distance: Double
+  var fill: Color {
+    if distance == 0 { return Color.sub.opacity(0.1) }
+    let opacity: Double = Swift.min(1.0, 0.28 + distance / 15.0)
+    return Color.leaf.opacity(opacity)
+  }
+  var body: some View {
+    let label: String = Fmt.date(date, "M月d日") + " " + Fmt.km(distance) + " 公里"
+    RoundedRectangle(cornerRadius: 4)
+      .fill(fill)
+      .aspectRatio(CGFloat(1.3), contentMode: .fit)
+      .accessibilityLabel(Text(verbatim: label))
   }
 }
