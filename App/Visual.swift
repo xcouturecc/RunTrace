@@ -15,6 +15,7 @@ extension Color {
   static let ink = tone(0x122F29, 0xEBFCF5)
   static let sub = tone(0x61736C, 0xA1B9B1)
   static let leaf = tone(0x00795F, 0x6BDCBD)
+  static let onLeaf = tone(0xFFFFFF, 0x0C392F)
   static let pale = tone(0xE3F2EC, 0x1F443B)
   static let paper = tone(0xF4F6F2, 0x0C1916)
   static let tile = tone(0xFFFFFF, 0x152A24)
@@ -149,8 +150,8 @@ struct SceneArt: View {
           ctx.fill(tree, with: .color(ink(0x103F34)))
         }
         for j in 0..<3 {
-          let x = 196 + Double(j * 14) + phase * 7
-          let y = 42 - Double(j % 2) * 7 + phase * 2
+          let x = 222 + Double(j * 14) + phase * 7
+          let y = 52 - Double(j % 2) * 7 + phase * 2
           var bird = Path()
           bird.move(to: pt(x, y))
           bird.addQuadCurve(to: pt(x + 4, y + 2), control: pt(x + 2, y))

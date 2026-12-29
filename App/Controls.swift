@@ -132,7 +132,8 @@ struct Coach: View {
   @State private var response = ""
   @State private var question = "为什么这样安排？"
   @State private var running = false
-  @State private var copied = false
+  @State private var copiedAt: Date?
+  private var copied: Bool { copiedAt != nil }
   @State private var failed = false
   @State private var request: Task<Void, Never>?
   var body: some View {
@@ -152,7 +153,7 @@ struct Coach: View {
             HStack {
               Text("今天感觉怎么样？").font(.headline)
               Spacer()
-              if store.profile.checkIn == nil {
+              if store.profile.checkIn.map({ !Calendar.current.isDate($0, inSameDayAs: store.now) }) ?? true {
                 Text("默认正常").font(.caption).foregroundStyle(Color.sub)
               }
             }
@@ -193,18 +194,19 @@ struct Coach: View {
               UIPasteboard.general.setItems(
                 [[UTType.utf8PlainText.identifier: (store.demo ? "示例 · " : "") + report.summary]],
                 options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(300)])
-              copied = true
+              copiedAt = .now
             } label: {
               Label(copied ? "已复制" : "复制训练安排", systemImage: copied ? "checkmark" : "doc.on.doc")
                 .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 35)
                 .contentTransition(.symbolEffect(.replace))
-            }.buttonStyle(.glass).tint(Color.white).disabled(copied)
-              .sensoryFeedback(.success, trigger: copied) { _, new in new }
-              .task(id: copied) {
-                if copied {
-                  try? await Task.sleep(for: .seconds(2))
-                  copied = false
-                }
+            }.buttonStyle(.glassProminent).tint(Color(rgb: 0xD9F6E9)).foregroundStyle(Color.fir)
+              .accessibilityIdentifier("copyPlan")
+              .accessibilityLabel(Text(copied ? "已复制" : "复制训练安排"))
+              .sensoryFeedback(.success, trigger: copiedAt) { _, new in new != nil }
+              .task(id: copiedAt) {
+                guard let stamp = copiedAt else { return }
+                do { try await Task.sleep(for: .seconds(8)) } catch { return }
+                if copiedAt == stamp { copiedAt = nil }
               }
           }.padding(20).foregroundStyle(.white).frame(maxWidth: .infinity, alignment: .leading)
             .background(
@@ -247,7 +249,7 @@ struct Coach: View {
                     if running { ProgressView() }
                     Text(running ? "正在解读…" : "生成解读")
                   }.frame(maxWidth: .infinity, minHeight: 34)
-                }.buttonStyle(.glassProminent).disabled(running)
+                }.buttonStyle(.glassProminent).foregroundStyle(Color.onLeaf).disabled(running)
                 Text("仅使用汇总数据，不含位置。AI 解读可能出错。").font(.caption).foregroundStyle(Color.sub)
               } else {
                 Text("当前设备的中文端侧模型不可用。上面的建议由本地规则生成。").font(.subheadline).foregroundStyle(Color.sub)
@@ -269,6 +271,6 @@ struct Coach: View {
     response = ""
     failed = false
     running = false
-    copied = false
+    copiedAt = nil
   }
 }

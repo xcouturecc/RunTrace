@@ -195,7 +195,7 @@ struct Routes: View {
           } label: {
             Image(systemName: playing ? "pause.fill" : "play.fill").frame(width: 29, height: 32)
           }
-          .buttonStyle(.glassProminent).buttonBorderShape(.circle)
+          .buttonStyle(.glassProminent).foregroundStyle(Color.onLeaf).buttonBorderShape(.circle)
           .accessibilityLabel(playing ? "暂停" : "回放")
           Slider(value: $progress, in: 0...1, onEditingChanged: { _ in playing = false })
             .accessibilityLabel("回放进度")
@@ -275,7 +275,7 @@ struct RunDetail: View {
           ) {
             Label("分享跑步摘要", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity).padding(
               9)
-          }.buttonStyle(.glassProminent)
+          }.buttonStyle(.glassProminent).foregroundStyle(Color.onLeaf)
           Text("摘要仅包含距离、时长和配速。").font(.caption).foregroundStyle(Color.sub)
         }.padding(18).frame(maxWidth: 600)
       }.background(Color.paper).navigationTitle(run.title).navigationBarTitleDisplayMode(.inline)

@@ -25,8 +25,13 @@ final class RunTraceUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["先暂停跑步"].waitForExistence(timeout: 4))
     app.buttons["正常"].tap()
     XCTAssertTrue(app.staticTexts["轻松跑 25 分钟"].waitForExistence(timeout: 4))
-    app.buttons["复制训练安排"].tap()
-    XCTAssertTrue(app.buttons["已复制"].waitForExistence(timeout: 3))
+    let copy = app.buttons["copyPlan"]
+    XCTAssertEqual(copy.label, "复制训练安排")
+    copy.tap()
+    XCTAssertTrue(copy.wait(for: \.label, toEqual: "已复制", timeout: 5))
+    tired.tap()
+    XCTAssertTrue(app.staticTexts["休息一天"].waitForExistence(timeout: 4))
+    XCTAssertTrue(copy.wait(for: \.label, toEqual: "复制训练安排", timeout: 4))
   }
 
   @MainActor func testDataIsolationAndReturn() throws {

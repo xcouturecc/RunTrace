@@ -60,7 +60,8 @@ struct Home: View {
               data = true
             } label: {
               Image(systemName: "tray.and.arrow.down.fill").frame(width: 32, height: 32)
-            }.buttonStyle(.glassProminent).buttonBorderShape(.circle).accessibilityLabel("导入数据")
+            }.buttonStyle(.glassProminent).foregroundStyle(Color.onLeaf)
+              .buttonBorderShape(.circle).accessibilityLabel("导入数据")
           }.padding(.top, 6)
           Button {
             store.tab = 3
@@ -73,7 +74,7 @@ struct Home: View {
             } label: {
               Label("导入第一条跑步记录", systemImage: "plus.circle.fill")
                 .font(.headline).frame(maxWidth: .infinity).padding(12)
-            }.buttonStyle(.glassProminent)
+            }.buttonStyle(.glassProminent).foregroundStyle(Color.onLeaf)
           }
           ForEach(store.profile.order) { item in
             switch item {
