@@ -129,7 +129,7 @@ struct ImportPanel: View {
               }.padding(.vertical, 16)
             }.accessibilityLabel(store.demo ? "切换到我的记录" : "查看示例数据")
           }.font(.subheadline.weight(.medium)).padding(.horizontal, 17).panel(0)
-          Text("同步只读取数据。原始轨迹保存在本机；断开连接会移除本机凭据，保留跑步记录。")
+          Text("只读取跑步数据。断开连接会移除本机凭据，已同步的记录和轨迹仍然保留。")
             .font(.footnote).foregroundStyle(Color.sub)
           if !store.personal.runs.isEmpty || !store.linked.isEmpty {
             Button("清空个人记录并断开所有连接", role: .destructive) { confirm = true }.font(.footnote)
@@ -198,7 +198,7 @@ struct FeedSetup: View {
           }.padding(.vertical, 6)
         }
         if let state, !editing {
-          Section("同步状态") {
+          Section {
             if let checked = state.checked { LabeledContent("上次成功", value: Fmt.date(checked)) }
             LabeledContent("上次变更", value: "新增 \(state.added) 次 · 更新 \(state.updated) 次")
             if state.skipped > 0 { Text("有 \(state.skipped) 项未能完整读取。") }
@@ -210,6 +210,8 @@ struct FeedSetup: View {
               "自动同步", isOn: Binding(get: { state.automatic }, set: { store.automatic(source, $0) }))
             Button(state.issue == nil ? "立即同步" : "重试") { sync() }
             Button("重新检查全部历史") { sync(history: true) }
+          } header: {
+            Text("同步状态")
           } footer: {
             Text("打开 App 时检查更新。iOS 允许后台刷新且设备已解锁时，也会尝试同步。")
           }
