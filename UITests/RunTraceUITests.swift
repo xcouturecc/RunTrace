@@ -1,0 +1,50 @@
+import XCTest
+
+final class RunTraceUITests: XCTestCase {
+  @MainActor func testDashboardAndFeedback() throws {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-preview", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+    app.launch()
+    let hero = app.buttons["todayPlan"]
+    XCTAssertTrue(hero.waitForExistence(timeout: 15))
+    app.buttons["28 天"].tap()
+    XCTAssertTrue(
+      app.staticTexts.containing(NSPredicate(format: "label CONTAINS '近 28 天'")).firstMatch
+        .waitForExistence(timeout: 4))
+    app.buttons["7 天"].tap()
+    app.buttons["expandVolume"].tap()
+    XCTAssertTrue(app.staticTexts["每日跑量 · 千米"].waitForExistence(timeout: 4))
+    app.buttons["expandVolume"].tap()
+    hero.tap()
+    let tired = app.buttons["疲惫"]
+    XCTAssertTrue(tired.waitForExistence(timeout: 5))
+    tired.tap()
+    XCTAssertTrue(app.staticTexts["休息一天"].waitForExistence(timeout: 4))
+    app.buttons["疼痛或不适"].tap()
+    XCTAssertTrue(app.staticTexts["先暂停跑步"].waitForExistence(timeout: 4))
+    app.buttons["正常"].tap()
+    XCTAssertTrue(app.staticTexts["轻松跑 25 分钟"].waitForExistence(timeout: 4))
+    app.buttons["复制训练安排"].tap()
+    XCTAssertTrue(app.buttons["已复制"].waitForExistence(timeout: 3))
+  }
+
+  @MainActor func testDataIsolationAndReturn() throws {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-preview", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+    app.launch()
+    let open = app.buttons["导入数据"]
+    XCTAssertTrue(open.waitForExistence(timeout: 15))
+    open.tap()
+    let personal = app.buttons["切换到我的记录"]
+    XCTAssertTrue(personal.waitForExistence(timeout: 6))
+    personal.tap()
+    app.buttons["完成"].firstMatch.tap()
+    XCTAssertTrue(app.buttons["导入第一条跑步记录"].waitForExistence(timeout: 5))
+    open.tap()
+    app.buttons["查看示例数据"].tap()
+    app.buttons["完成"].firstMatch.tap()
+    XCTAssertTrue(app.buttons["切换示例数据"].waitForExistence(timeout: 5))
+  }
+}

@@ -1,0 +1,73 @@
+name: RunTrace iOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['App/**', 'Core/**', 'RunTrace.*', 'RunTrace.xcodeproj/**', 'Tests/**', 'UITests/**', 'Examples/**', '.github/workflows/ios.yml']
+  pull_request:
+    paths: ['App/**', 'Core/**', 'RunTrace.*', 'RunTrace.xcodeproj/**', 'Tests/**', 'UITests/**', 'Examples/**', '.github/workflows/ios.yml']
+
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check formats, duplicate handling and training logic
+        run: |
+          xcodebuild -version
+          swiftc Core/*.swift Tests/main.swift -o "$RUNNER_TEMP/checks"
+          "$RUNNER_TEMP/checks"
+      - name: Pick an available iPhone
+        run: |
+          python3 - <<'PY'
+          import json, subprocess, os, re
+          devices = json.loads(subprocess.check_output(["xcrun","simctl","list","-j","devices","available"]))["devices"]
+          choices = []
+          for runtime, items in devices.items():
+              match = re.search(r'\.iOS-(\d+)-(\d+)', runtime)
+              if not match or int(match[1]) < 26: continue
+              for d in items:
+                  if d['name'].startswith('iPhone'):
+                      choices.append((d['name']=='iPhone 17',int(match[1]),int(match[2]),d['udid']))
+          with open(os.environ['GITHUB_ENV'],'a') as f:
+              print('SIM='+max(choices)[-1],file=f)
+          PY
+      - name: Build SwiftUI app and XCTest runner
+        run: |
+          set -o pipefail
+          xcrun simctl boot "$SIM" || xcrun simctl bootstatus "$SIM"
+          xcodebuild -project RunTrace.xcodeproj -scheme RunTrace -configuration Debug -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" build-for-testing -quiet
+      - name: Capture synthetic previews
+        run: |
+          set -eu
+          mkdir -p Preview
+          xcrun simctl bootstatus "$SIM" -b
+          xcrun simctl install "$SIM" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/RunTrace.app"
+          for n in 0 1 2 3; do
+            xcrun simctl launch --terminate-running-process "$SIM" studio.runtrace.mobile -preview -tab "$n" -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
+            sleep 4
+            xcrun simctl io "$SIM" screenshot "Preview/$n.png"
+          done
+          xcrun simctl ui "$SIM" appearance dark
+          xcrun simctl launch --terminate-running-process "$SIM" studio.runtrace.mobile -preview -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
+          sleep 4
+          xcrun simctl io "$SIM" screenshot Preview/dark.png
+          xcrun simctl ui "$SIM" appearance light
+          xcrun simctl terminate "$SIM" studio.runtrace.mobile
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RunTrace-Previews
+          path: Preview/*.png
+          retention-days: 7
+      - name: Exercise dashboard, check-ins and sample isolation
+        run: |
+          xcodebuild -project RunTrace.xcodeproj -scheme RunTrace -configuration Debug -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" -parallel-testing-enabled NO test-without-building
+

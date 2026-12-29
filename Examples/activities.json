@@ -1,0 +1,12 @@
+[
+  {
+    "run_id": 1001,
+    "name": "示例 · 公园慢跑",
+    "type": "Run",
+    "distance": 4200,
+    "moving_time": "0:28:00",
+    "start_date_local": "2025-02-11 06:00:00",
+    "summary_polyline": null,
+    "average_heartrate": 143
+  }
+]
