@@ -19,7 +19,10 @@ struct TransferPanel: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
       HStack(spacing: 6) {
-        endpoint(from, choices: Feed.allCases.filter { $0 != to }, label: "从") { from = $0 }
+        endpoint(from, choices: Feed.allCases, label: "从") { selected in
+          if selected == to { to = selected == .health ? .intervals : .health }
+          from = selected
+        }
         if Transfer.targets.contains(from) {
           Button {
             let old = from
@@ -32,11 +35,18 @@ struct TransferPanel: View {
           Image(systemName: "arrow.right").font(.title3.bold()).foregroundStyle(Color.sub).frame(
             width: 42)
         }
-        endpoint(to, choices: Transfer.targets.filter { $0 != from }, label: "写入") { to = $0 }
+        endpoint(to, choices: Transfer.targets, label: "写入") { selected in
+          if selected == from { from = to }
+          to = selected
+        }
       }.panel(12)
       Text("点击平台切换方向。仅写入跑步时间、时长和距离，不传路线、心率或自定义标题。").font(.footnote).foregroundStyle(Color.sub)
       if let missing = [from, to].first(where: { store.connection($0) == nil }) {
-        Button("连接" + missing.name) { connect(missing) }.buttonStyle(.glassProminent)
+        Button {
+          connect(missing)
+        } label: {
+          Text("连接" + missing.name).font(.headline).frame(maxWidth: .infinity, minHeight: 36)
+        }.accessibilityLabel(Text("连接" + missing.name)).buttonStyle(.glassProminent)
           .foregroundStyle(Color.onLeaf)
       } else if store.demo {
         Button("切换到我的记录") { store.toggleDemo() }.buttonStyle(.glass)
@@ -88,6 +98,10 @@ struct TransferPanel: View {
           }.panel(14)
         }
       }
+      VStack(alignment: .leading, spacing: 9) {
+        Label("发送原始 FIT 到 Strava", systemImage: "arrow.up.doc").font(.subheadline.bold())
+        Text("打开一条佳明或高驰跑步记录，在详情页单独授权发送。原始文件可能含精确轨迹和心率。").font(.footnote).foregroundStyle(Color.sub)
+      }.panel(16)
       Text("Apple 健康和 Intervals.icu 可互传。佳明、高驰与 running_page 可作为来源，不能写回。平台未授权读取时，可能无法识别已有记录。").font(
         .footnote
       ).foregroundStyle(Color.sub)

@@ -55,7 +55,7 @@ struct SyncHeader: View {
   var status: String {
     if let route = store.forwarding { return route.name }
     if let f = store.syncing { return "正在同步 " + f.name }
-    if store.hasSyncIssue { return "部分来源未更新，点此查看原因" }
+    if store.hasSyncIssue { return "同步有异常，点此查看原因" }
     if let last = store.latestRefresh {
       let count = store.linked.reduce(0) { $0 + (store.connection($1)?.pending.count ?? 0) }
       let extra = count == 0 ? store.lastSyncSummary : "待补 \(count) 条轨迹"

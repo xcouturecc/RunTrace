@@ -7,7 +7,7 @@
 | 下载项 | 内容 | 保留时间 |
 | --- | --- | --- |
 | RunTrace-iOS | 真机用 `RunTrace-unsigned.ipa`、模拟器用 `RunTrace-Simulator.zip`、`SHA256SUMS` | 14 天 |
-| RunTrace-Previews | 今日、同步中心、记录、足迹、教练和深色首页 | 7 天 |
+| RunTrace-Previews | 今日、同步中心、跨平台同步、记录、足迹、教练和深色首页 | 7 天 |
 
 **未签名 IPA 不能直接安装到 iPhone。** 用自己的 Apple 开发者团队签名时，配置唯一的 App ID、HealthKit 权限和匹配的描述文件。调试用模拟器包只在相应平台的模拟器上运行。
 
@@ -22,6 +22,9 @@
 | `App/Synchronizer.swift` | 设备钥匙串、凭据更新、调度、按来源提交同步结果 |
 | `App/Store.swift` | 本机数据与 HealthKit 增量查询 |
 | `Core/Sync.swift` | 佳明与跑步主页客户端、条件请求和原始 FIT 解包 |
+| `Core/Coros.swift` | 高驰双地区登录、分页和原始文件下载 |
+| `Core/Exchange.swift`、`App/Forwarding.swift` | 方向规则、Intervals.icu、HealthKit 写入与回执 |
+| `Core/OriginalUpload.swift`、`App/OriginalShare.swift` | 手动发送原始 FIT、核对账号和查询 Strava 处理结果 |
 | `Core/Run.swift` | 归并规则、来源标识与合成样例 |
 | `Core/Coach.swift` | 跑量统计、保守的训练建议和相似训练估算 |
 | `Tests/`、`UITests/` | 数据格式、模拟接口请求和界面测试 |

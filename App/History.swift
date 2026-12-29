@@ -76,13 +76,15 @@ struct RunRow: View {
 
 struct Numbers: View {
   var entries: [(String, String)]
+  var onDark = false
   var body: some View {
     HStack(spacing: 3) {
       ForEach(entries.indices, id: \.self) { i in
         VStack(spacing: 6) {
           Text(entries[i].1).font(.system(.title3, design: .rounded).bold()).lineLimit(1)
             .minimumScaleFactor(0.5)
-          Text(entries[i].0).font(.caption).foregroundStyle(Color.sub)
+          Text(entries[i].0).font(.caption).foregroundStyle(
+            onDark ? Color(rgb: 0xC3DDD4) : Color.sub)
         }.frame(maxWidth: .infinity)
       }
     }
@@ -117,10 +119,11 @@ struct History: View {
             }.buttonStyle(.glass).buttonBorderShape(.circle).accessibilityLabel("导入数据")
           }.padding(.top, 8).padding(.bottom, 16)
           VStack(spacing: 18) {
-            Numbers(entries: [
-              ("总距离 km", Fmt.km(total.km)), ("跑步次数", "\(total.count)"),
-              ("平均配速 /km", Fmt.pace(total.seconds, total.km)),
-            ])
+            Numbers(
+              entries: [
+                ("总距离 km", Fmt.km(total.km)), ("跑步次数", "\(total.count)"),
+                ("平均配速 /km", Fmt.pace(total.seconds, total.km)),
+              ], onDark: true)
             if let mostRecent = filtered.first {
               WeekRhythm(runs: filtered, latest: mostRecent.start)
             }
@@ -295,6 +298,7 @@ struct Atlas: View {
 }
 
 struct RunDetail: View {
+  @State private var original: Feed?
   @Environment(\.dismiss) var dismiss
   @Environment(Store.self) var store
   let run: Run
@@ -326,6 +330,15 @@ struct RunDetail: View {
               9)
           }.buttonStyle(.glassProminent).foregroundStyle(Color.onLeaf)
           Text("摘要仅包含距离、时长和配速。").font(.caption).foregroundStyle(Color.sub)
+          if let source = store.originals(run).first {
+            Button {
+              original = source
+            } label: {
+              Label("原始 FIT · Strava", systemImage: "arrow.up.doc").frame(maxWidth: .infinity)
+                .padding(8)
+            }.buttonStyle(.glass)
+              .sheet(item: $original) { f in OriginalShare(run: run, source: f) }
+          }
         }.padding(18).frame(maxWidth: 600)
       }.background(Color.paper).navigationTitle(run.title).navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("完成") { dismiss() } }

@@ -81,6 +81,12 @@ struct CorosFeed: Sendable {
     return String(decoding: try JSONEncoder().encode(session), as: UTF8.self)
   }
 
+  func original(_ id: String, value: String) async throws -> Data {
+    guard let session = try? JSONDecoder().decode(Session.self, from: Data(value.utf8)),
+      session.valid
+    else { throw SyncIssue.credentials }
+    return try await original(id, session: session)
+  }
   private func original(_ id: String, session: Session) async throws -> Data {
     let parts = id.components(separatedBy: "-")
     guard parts.count == 2, let kind = Int(parts[0]), (100...103).contains(kind),

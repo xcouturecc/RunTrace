@@ -71,7 +71,10 @@ extension Store {
   var linked: [Feed] { Feed.allCases.filter { connection($0) != nil } }
   func connection(_ f: Feed) -> Connection? { personal.connections?[f.id] }
   var latestRefresh: Date? { linked.compactMap { connection($0)?.checked }.max() }
-  var hasSyncIssue: Bool { linked.contains { connection($0)?.issue != nil } }
+  var hasSyncIssue: Bool {
+    linked.contains { connection($0)?.issue != nil }
+      || personal.rules?.contains(where: { $0.failed }) == true
+  }
   var automaticFeeds: [Feed] { linked.filter { connection($0)?.automatic == true } }
   func cancelBackground() {
     if !tempMode { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: SyncJob.name) }

@@ -319,4 +319,37 @@ check(
   both.count == 2
     && Transfer(from: .health, to: .corosCN).pending([withApple], since: .distantPast).isEmpty,
   "only authorized directions")
+
+let uploader = StravaUpload(
+  access: "tempfixture",
+  send: { req, _ in
+    precondition(
+      req.url?.host == "www.strava.com"
+        && req.value(forHTTPHeaderField: "Authorization") == "Bearer tempfixture")
+    if req.url?.path == "/api/v3/athlete" {
+      return WireResponse(code: 200, data: Data(#"{"id":42}"#.utf8))
+    }
+    if req.httpMethod == "POST" {
+      precondition(
+        req.url?.path == "/api/v3/uploads" && req.httpBody?.range(of: apiFixture) != nil
+          && req.value(forHTTPHeaderField: "Content-Type")?.contains("multipart/form-data") == true)
+      return WireResponse(
+        code: 201, data: Data(#"{"id":567890123456,"activity_id":null,"error":null}"#.utf8))
+    }
+    precondition(req.url?.path == "/api/v3/uploads/567890123456")
+    return WireResponse(
+      code: 200, data: Data(#"{"id":567890123456,"activity_id":12345678,"error":null}"#.utf8))
+  })
+let athleteID = try await uploader.athlete()
+let copyRun = try FIT.read(apiFixture)[0]
+let accepted = try await uploader.upload(zipped, for: copyRun, athlete: athleteID)
+check(
+  athleteID == 42 && accepted.activity == nil && !accepted.failed,
+  "Strava checks owner and submits original FIT. Accepted is not complete")
+let finished = try await uploader.status(accepted)
+check(finished.activity == 12_345_678 && finished.job == accepted.job, "Strava 64-bit job status")
+do {
+  _ = try await uploader.upload(apiFixture, for: china.runs[0], athlete: athleteID)
+  check(false, "unrelated FIT is never sent")
+} catch SyncIssue.invalidArchive { check(true, "unrelated FIT is never sent") }
 print("Passed \(count) checks.")

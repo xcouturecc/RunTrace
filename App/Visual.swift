@@ -93,7 +93,9 @@ struct SceneArt: View {
           for i in 0..<38 {
             let star = Double(i % 3) * 0.48 + 0.6
             blob(
-              CGRect(x: Double(i * 97 % 379), y: Double(i * 83 % 67), width: star, height: star),
+              CGRect(
+                x: Double(i * 97 % 379), y: Double((i * i * 17 + i * 83 + 31) % 71), width: star,
+                height: star),
               .white.opacity(0.72))
           }
         }
@@ -182,17 +184,19 @@ struct SceneArt: View {
             p, with: .color(color),
             style: .init(lineWidth: width, lineCap: .round, lineJoin: .round))
         }
-        let shadow = ink(0x08292A)
+        ctx.translateBy(x: -13, y: -3)
+        let shadow = ink(0x061F20)
         limb([pt(281, 178), pt(274, 185), pt(273, 193)], 3, shadow)
         limb([pt(281, 178), pt(287, 185), pt(282, 190)], 3.1, shadow)
         limb([pt(279, 166), pt(275, 171), pt(276, 176)], 2.5, shadow)
         limb([pt(284, 166), pt(289, 171), pt(291, 166)], 2.3, shadow)
-        limb([pt(280, 177), pt(282, 167)], 7.2, ink(0xFF6741))
+        limb([pt(280, 177), pt(282, 167)], 7.7, ink(night ? 0xFFDC79 : 0xFF6535))
         limb([pt(281, 177), pt(282, 173)], 7.1, shadow)
         blob(CGRect(x: 279.6, y: 157, width: 6.4, height: 7), shadow)
         limb([pt(279, 160), pt(287, 160)], 1.7, shadow)
         limb([pt(272, 194), pt(275, 194)], 1.9, ink(0xFFF3CE))
         limb([pt(281, 190), pt(283, 191)], 1.9, ink(0xFFF3CE))
+        ctx.translateBy(x: 13, y: 3)
         for j in 0..<(night ? 0 : 3) {
           let x = 222 + Double(j * 14) + phase * 7
           let y = 52 - Double(j % 2) * 7 + phase * 2

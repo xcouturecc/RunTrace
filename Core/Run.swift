@@ -23,6 +23,7 @@ struct Run: Identifiable, Codable, Sendable {
   var pulse: Int?
   var externalID: String?
   var linkedIDs: [String]?
+  var stravaUpload: UploadReceipt?
   var identities: [String] {
     var ids = linkedIDs ?? []
     if let externalID { ids.append(source + ":" + externalID) }

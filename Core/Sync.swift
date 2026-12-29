@@ -206,6 +206,11 @@ struct GarminFeed: Sendable {
     return res.data
   }
 
+  func original(_ id: String) async throws -> Data {
+    guard let number = Int64(id), number > 0 else { throw SyncIssue.badData }
+    let token = try await authorize()
+    return try await get("/download-service/files/activity/\(number)", token: token)
+  }
   struct Summary: Decodable {
     var activityId: Int64
     var activityName: String?
