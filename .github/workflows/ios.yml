@@ -41,6 +41,7 @@ jobs:
               print('SIM='+max(choices)[-1],file=f)
           PY
       - name: Build SwiftUI app and XCTest runner
+        id: simulator_build
         run: |
           set -o pipefail
           xcrun simctl boot "$SIM" || xcrun simctl bootstatus "$SIM"
@@ -61,7 +62,7 @@ jobs:
           test -x "$app/RunTrace"
           test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = 'studio.runtrace.mobile'
           test "$(plutil -extract DTPlatformName raw "$app/Info.plist")" = 'iphoneos'
-          xcrun lipo -verify_arch arm64 "$app/RunTrace"
+          xcrun lipo "$app/RunTrace" -verify_arch arm64
           ditto -c -k --keepParent "$RUNNER_TEMP/ipa/Payload" Packages/RunTrace-unsigned.ipa
           unzip -tq Packages/RunTrace-unsigned.ipa
           cd Packages
@@ -74,6 +75,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Capture synthetic previews
+        if: "!cancelled() && steps.simulator_build.outcome == 'success'"
+        id: previews
         run: |
           set -eu
           mkdir -p Preview
@@ -90,12 +93,15 @@ jobs:
           xcrun simctl io "$SIM" screenshot Preview/dark.png
           xcrun simctl ui "$SIM" appearance light
           xcrun simctl terminate "$SIM" studio.runtrace.mobile
+          for image in Preview/*.png; do sips -Z 1150 "$image" >/dev/null; done
       - uses: actions/upload-artifact@v6
+        if: "!cancelled() && steps.previews.outcome == 'success'"
         with:
           name: RunTrace-Previews
           path: Preview/*.png
           retention-days: 7
       - name: Exercise dashboard, check-ins and sample isolation
+        if: "!cancelled() && steps.simulator_build.outcome == 'success'"
         run: |
           xcodebuild -project RunTrace.xcodeproj -scheme RunTrace -configuration Debug -destination "platform=iOS Simulator,arch=arm64,id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" -parallel-testing-enabled NO test-without-building
 
