@@ -92,4 +92,111 @@ today[0].start = day()
 check(
   Analysis(runs: today, feeling: .normal, available: 45).headline == "今天已完成",
   "avoid second training today")
+
+let activityJSON = Data(
+  """
+  [{"activityId":901,"ownerId":22,"activityName":"River","activityType":{"typeKey":"running"},"startTimeGMT":"2025-02-08 01:00:00","distance":5050.0,"duration":1545.2,"averageHR":142.2,"hasPolyline":true}]
+  """.utf8)
+let apiFixture = fixtureFIT(sport: 1)
+let receive: SendRequest = { req, limit in
+  guard let url = req.url, url.host == "personal.connectapi.garmin.cn" else {
+    throw SyncIssue.badURL
+  }
+  if req.httpMethod == "POST" {
+    precondition(req.value(forHTTPHeaderField: "Authorization") == "ApiKey testValue")
+    return WireResponse(code: 200, data: Data("one.two.three".utf8))
+  }
+  precondition(req.value(forHTTPHeaderField: "Authorization") == "Bearer one.two.three")
+  if url.path.contains("activitylist-service") {
+    precondition(url.absoluteString.contains("activityType=running"))
+    return WireResponse(code: 200, data: activityJSON)
+  }
+  precondition(url.path.hasSuffix("/activity/901"))
+  return WireResponse(code: 200, data: apiFixture)
+}
+let client = GarminFeed(feed: .garminCN, key: "testValue", send: receive)
+let partial = try await client.fetch(state: Connection(), existing: [], budget: 0)
+check(
+  partial.state.pending == ["901"] && !partial.runs[0].hasPath,
+  "limited route budget leaves a retryable ID")
+let firstBatch = try await client.fetch(state: partial.state, existing: partial.runs)
+check(
+  firstBatch.state.pending.isEmpty && firstBatch.runs[0].hasPath, "pending FIT route downloaded")
+check(
+  firstBatch.runs[0].start == gpx[0].start && firstBatch.runs[0].pulse == 142,
+  "Garmin time is UTC and summary HR has priority")
+var refreshed = [Run]()
+_ = Library.merge(firstBatch.runs, into: &refreshed)
+let repeated = try await client.fetch(state: firstBatch.state, existing: refreshed, budget: 0)
+check(repeated.state.pending.isEmpty && repeated.runs[0].segments.isEmpty, "skip known routes")
+var edit = firstBatch.runs[0]
+edit.title = "Renamed"
+let corrected = Library.merge([edit], into: &refreshed)
+check(
+  corrected.updated == 1 && refreshed.count == 1 && refreshed[0].title == edit.title,
+  "same source corrections")
+var withApple = firstBatch.runs[0]
+withApple.source = "Apple 健康"
+withApple.externalID = "workout-id"
+withApple.segments = []
+var combined = [withApple]
+_ = Library.merge(firstBatch.runs, into: &combined)
+check(
+  combined.count == 1 && combined[0].identities.contains("佳明中国:901") && combined[0].hasPath,
+  "cross-source IDs survive merge")
+var prior = Connection()
+prior.checked = Date(timeIntervalSince1970: 1_750_000_000)
+let otherRegion = GarminFeed(
+  feed: .garminGlobal, key: "testValue",
+  send: { req, _ in
+    precondition(req.url?.host == "personal.connectapi.garmin.com")
+    if req.httpMethod == "POST" { return WireResponse(code: 200, data: Data("one.two.three".utf8)) }
+    precondition(req.url!.absoluteString.contains("&startDate="))
+    return WireResponse(code: 200, data: Data("[]".utf8))
+  })
+let latest = try await otherRegion.fetch(state: prior, existing: [])
+check(latest.runs.isEmpty, "global region and rolling date filter")
+do {
+  let bad = GarminFeed(
+    feed: .garminCN, key: "unusable", send: { _, _ in WireResponse(code: 401, data: Data()) })
+  _ = try await bad.authorize()
+  check(false, "credential rejection")
+} catch SyncIssue.credentials { check(true, "credential rejection") }
+let rawURL = try PageFeed.address("https://github.com/runner/my-page")
+check(
+  rawURL.absoluteString
+    == "https://raw.githubusercontent.com/runner/my-page/HEAD/src/static/activities.json",
+  "repo shorthand")
+let invalid = try? PageFeed.address("https://bad.example/data?token=secret")
+check(invalid == nil, "do not accept keys in feed query strings")
+let pageBytes = try Data(contentsOf: URL(fileURLWithPath: "Examples/activities.json"))
+let initialFeed = try await PageFeed.fetch(
+  rawURL.absoluteString, state: Connection(),
+  send: { _, _ in
+    WireResponse(code: 200, data: pageBytes, etag: "fixture-v1")
+  })
+let unchanged = try await PageFeed.fetch(
+  rawURL.absoluteString, state: initialFeed.state,
+  send: { req, _ in
+    precondition(req.value(forHTTPHeaderField: "If-None-Match") == "fixture-v1")
+    return WireResponse(code: 304, data: Data())
+  })
+check(
+  initialFeed.runs.count == 1 && unchanged.runs.isEmpty
+    && unchanged.state.etag == initialFeed.state.etag, "HTTP 304 reuses cached version")
+let invalidZip = try? FITArchive.unpack(Data(repeating: 0, count: 45))
+check(invalidZip == nil, "reject malformed ZIP")
+let fixtureDirectory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(
+  UUID().uuidString)
+try FileManager.default.createDirectory(at: fixtureDirectory, withIntermediateDirectories: true)
+try apiFixture.write(to: fixtureDirectory.appendingPathComponent("test.fit"))
+let zipper = Process()
+zipper.currentDirectoryURL = fixtureDirectory
+zipper.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+zipper.arguments = ["-q", "-9", "test.zip", "test.fit"]
+try zipper.run()
+zipper.waitUntilExit()
+let zipped = try Data(contentsOf: fixtureDirectory.appendingPathComponent("test.zip"))
+let unwrapped = try FITArchive.unpack(zipped)
+check(unwrapped == apiFixture, "extract original FIT from ZIP")
 print("Passed \(count) checks.")

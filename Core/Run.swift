@@ -22,6 +22,12 @@ struct Run: Identifiable, Codable, Sendable {
   var segments: [[Point]] = []
   var pulse: Int?
   var externalID: String?
+  var linkedIDs: [String]?
+  var identities: [String] {
+    var ids = linkedIDs ?? []
+    if let externalID { ids.append(source + ":" + externalID) }
+    return ids
+  }
   var pace: String { Fmt.pace(seconds, km) }
   var hasPath: Bool { segments.contains { $0.count > 1 } }
   var valid: Bool {
@@ -94,7 +100,7 @@ enum Library {
     func key(_ item: Run) -> String? { item.externalID.map { item.source + ":" + $0 } }
     for (i, run) in list.enumerated() {
       buckets[Int(run.start.timeIntervalSince1970 / 60), default: []].append(i)
-      if let k = key(run) { identities[k] = i }
+      for id in run.identities { identities[id] = i }
     }
     for var r in incoming {
       guard r.valid else {
@@ -104,16 +110,36 @@ enum Library {
       r.simplify()
       let bucket = Int(r.start.timeIntervalSince1970 / 60)
       let candidates = (bucket - 1...bucket + 1).flatMap { buckets[$0] ?? [] }
+      let exact = key(r).flatMap { identities[$0] }
       let match =
-        key(r).flatMap { identities[$0] }
+        exact
         ?? candidates.first {
           let a = list[$0]
+          if a.source == r.source, let x = a.externalID, let y = r.externalID, x != y {
+            return false
+          }
           return abs(a.start.timeIntervalSince(r.start)) <= 45
             && abs(a.km - r.km) <= max(0.05, r.km * 0.025)
             && abs(a.seconds - r.seconds) <= max(90, r.seconds / 10)
         }
       if let i = match {
         var changed = false
+        if let k = key(r), identities[k] == nil {
+          list[i].linkedIDs = (list[i].linkedIDs ?? []) + [k]
+          identities[k] = i
+        }
+        // A corrected record from the original source can update its summary.
+        if exact != nil && r.source == list[i].source
+          && (r.km != list[i].km || r.seconds != list[i].seconds || r.title != list[i].title
+            || r.start != list[i].start)
+        {
+          list[i].km = r.km
+          list[i].seconds = r.seconds
+          list[i].start = r.start
+          list[i].title = r.title
+          buckets[bucket, default: []].append(i)
+          changed = true
+        }
         if !list[i].hasPath && r.hasPath {
           list[i].segments = r.segments
           changed = true

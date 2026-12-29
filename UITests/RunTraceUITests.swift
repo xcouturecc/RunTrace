@@ -39,9 +39,16 @@ final class RunTraceUITests: XCTestCase {
     let app = XCUIApplication()
     app.launchArguments = ["-preview", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
     app.launch()
-    let open = app.buttons["导入数据"]
+    let open = app.buttons["syncCenter"]
     XCTAssertTrue(open.waitForExistence(timeout: 15))
     open.tap()
+    let garmin = app.buttons["connect-garminCN"]
+    XCTAssertTrue(garmin.waitForExistence(timeout: 6))
+    garmin.tap()
+    let join = app.buttons["连接并同步"]
+    XCTAssertTrue(join.waitForExistence(timeout: 5))
+    XCTAssertFalse(join.isEnabled)
+    app.buttons["完成"].firstMatch.tap()
     let personal = app.buttons["切换到我的记录"]
     XCTAssertTrue(personal.waitForExistence(timeout: 6))
     personal.tap()

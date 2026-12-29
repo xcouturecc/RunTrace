@@ -87,6 +87,9 @@ jobs:
             sleep 4
             xcrun simctl io "$SIM" screenshot "Preview/$n.png"
           done
+          xcrun simctl launch --terminate-running-process "$SIM" studio.runtrace.mobile -preview -center -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
+          sleep 4
+          xcrun simctl io "$SIM" screenshot Preview/sync.png
           xcrun simctl ui "$SIM" appearance dark
           xcrun simctl launch --terminate-running-process "$SIM" studio.runtrace.mobile -preview -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
           sleep 4

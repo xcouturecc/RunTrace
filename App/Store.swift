@@ -26,6 +26,7 @@ struct Profile: Codable {
   var checkIn: Date?
   var order = Module.allCases
   var routes = true
+  var connections: [String: Connection]?
 }
 @MainActor @Observable final class Store {
   var tab = 0
@@ -37,7 +38,11 @@ struct Profile: Codable {
   var message: String?
   var error: String?
   var locked = false
-  private var tempMode = false
+  var tempMode = false
+  var syncing: Feed?
+  var lastAttempt: Date?
+  var lastSyncSummary: String?
+  var previewCenter = false
   private var folder: URL {
     URL.applicationSupportDirectory.appending(path: "RunTrace", directoryHint: .isDirectory)
   }
@@ -58,6 +63,7 @@ struct Profile: Codable {
       let args = ProcessInfo.processInfo.arguments
       if args.contains("-preview") {
         tempMode = true
+        previewCenter = args.contains("-center")
         if let i = args.firstIndex(of: "-tab"), args.indices.contains(i + 1) {
           tab = Int(args[i + 1]) ?? 0
         }
@@ -74,7 +80,7 @@ struct Profile: Codable {
       }
     }
   }
-  @discardableResult private func save(_ p: Profile) -> Bool {
+  @discardableResult func save(_ p: Profile) -> Bool {
     guard !locked else { return false }
     do {
       if !tempMode {
@@ -113,6 +119,17 @@ struct Profile: Codable {
     }
   }
   func clear() {
+    guard !busy && !locked else { return }
+    do {
+      if !tempMode {
+        for f in Feed.allCases where f != .health { try Vault.remove(f) }
+      }
+    } catch {
+      message = error.localizedDescription
+      return
+    }
+    lastSyncSummary = nil
+    cancelBackground()
     if save(Profile()) { message = "本机记录已清空，原始文件和 Apple 健康未改动。" }
   }
   func ingest(_ fetch: @escaping @Sendable () async throws -> ([Run], Int)) async {
@@ -169,18 +186,40 @@ enum Sources {
     }
     return (runs, failures)
   }
-  static func health() async throws -> ([Run], Int) {
+  static func health(state: Connection, authorize: Bool, existing: [Run]) async throws -> ChangeSet
+  {
     guard HKHealthStore.isHealthDataAvailable() else { throw HKError(.errorHealthDataUnavailable) }
     let store = HKHealthStore()
     let distance = HKQuantityType(.distanceWalkingRunning)
     let read: Set<HKObjectType> = [
       HKWorkoutType.workoutType(), HKSeriesType.workoutRoute(), distance,
     ]
-    try await store.requestAuthorization(toShare: [], read: read)
-    let query = HKSampleQueryDescriptor(
-      predicates: [.workout(HKQuery.predicateForWorkouts(with: .running))],
-      sortDescriptors: [SortDescriptor(\.startDate, order: .reverse)])
-    let workouts = try await query.result(for: store)
+    if authorize { try await store.requestAuthorization(toShare: [], read: read) }
+    let anchor = try state.anchor.flatMap {
+      try NSKeyedUnarchiver.unarchivedObject(ofClass: HKQueryAnchor.self, from: $0)
+    }
+    let running = HKQuery.predicateForWorkouts(with: .running)
+    let query = HKAnchoredObjectQueryDescriptor(predicates: [.workout(running)], anchor: anchor)
+    let result = try await query.result(for: store)
+    var workouts = result.addedSamples
+    // Route samples can arrive after their workout. Revisit recent missing routes independently.
+    if anchor != nil {
+      let filter = HKQuery.predicateForSamples(
+        withStart: day(-7), end: nil, options: .strictStartDate)
+      let recent = HKSampleQueryDescriptor(
+        predicates: [
+          .workout(NSCompoundPredicate(andPredicateWithSubpredicates: [running, filter]))
+        ], sortDescriptors: [SortDescriptor(\.startDate)])
+      let ids = Set(workouts.map(\.uuid))
+      let complete = Set(existing.filter { $0.hasPath }.flatMap(\.identities))
+      for w in try await recent.result(for: store)
+      where !ids.contains(w.uuid) && !complete.contains("Apple 健康:" + w.uuid.uuidString) {
+        workouts.append(w)
+      }
+    }
+    var next = state
+    next.anchor = try NSKeyedArchiver.archivedData(
+      withRootObject: result.newAnchor, requiringSecureCoding: true)
     var runs = [Run]()
     var failures = 0
     for workout in workouts {
@@ -211,7 +250,8 @@ enum Sources {
       run.simplify()
       runs.append(run)
     }
-    return (runs, failures)
+    if failures > 0 { next.anchor = state.anchor }
+    return ChangeSet(runs: runs, state: next, skipped: failures)
   }
 }
 

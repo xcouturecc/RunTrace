@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 @main struct RunTraceApp: App {
   @State private var store = Store()
@@ -14,7 +15,16 @@ import SwiftUI
       .environment(store)
       .environment(\.locale, Locale(identifier: "zh_CN"))
       .tint(Color.leaf).foregroundStyle(Color.ink)
-      .onChange(of: phase) { if phase == .active { store.now = .now } }
+      .onChange(of: phase, initial: true) {
+        if phase == .active { Task { await store.resume() } }
+        if phase == .background { store.scheduleBackground() }
+      }
+      .onReceive(
+        NotificationCenter.default.publisher(
+          for: UIApplication.protectedDataDidBecomeAvailableNotification)
+      ) { _ in
+        Task { await store.resume() }
+      }
       .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
         store.now = .now
       }
@@ -26,6 +36,8 @@ import SwiftUI
       } message: {
         Text(store.error ?? "")
       }
+    }.backgroundTask(.appRefresh(SyncJob.name)) {
+      await store.backgroundRefresh()
     }
   }
 }
@@ -39,30 +51,15 @@ struct Home: View {
   var body: some View {
     NavigationStack {
       ScrollView {
-        VStack(spacing: 16) {
-          HStack(spacing: 9) {
-            Brand()
-            if store.demo {
-              Button {
-                data = true
-              } label: {
-                Text("示例").font(.caption2.bold()).padding(.horizontal, 8).padding(.vertical, 5)
-                  .background(Color.pale, in: .capsule)
-              }.accessibilityLabel("切换示例数据")
-            }
-            Spacer(minLength: 2)
+        VStack(spacing: 13) {
+          SyncHeader(settings: { settings = true }, center: { data = true })
+          if let latest = store.runs.first {
             Button {
-              settings = true
+              focus = latest
             } label: {
-              Image(systemName: "slider.horizontal.3").frame(width: 32, height: 32)
-            }.buttonStyle(.glass).buttonBorderShape(.circle).accessibilityLabel("自定义首页")
-            Button {
-              data = true
-            } label: {
-              Image(systemName: "tray.and.arrow.down.fill").frame(width: 32, height: 32)
-            }.buttonStyle(.glassProminent).foregroundStyle(Color.onLeaf)
-              .buttonBorderShape(.circle).accessibilityLabel("导入数据")
-          }.padding(.top, 6)
+              LastActivity(run: latest, showingRoute: store.profile.routes)
+            }.buttonStyle(SpringButton()).accessibilityIdentifier("lastActivity")
+          }
           Button {
             store.tab = 3
           } label: {
@@ -82,7 +79,7 @@ struct Home: View {
             case .recent:
               VStack(spacing: 8) {
                 HStack {
-                  Text("最近跑步").font(.title3.bold())
+                  Text("更早的跑步").font(.title3.bold())
                   Spacer()
                   Button {
                     store.tab = 1
@@ -94,8 +91,10 @@ struct Home: View {
                     .font(.subheadline).frame(minHeight: 40)
                   }
                 }
-                if store.runs.isEmpty { Text("导入后，这里会显示最近的训练。").foregroundStyle(Color.sub).panel() }
-                ForEach(store.runs.prefix(3)) { run in
+                if store.runs.count < 2 {
+                  Text("下一次同步后，之前的跑步会出现在这里。").foregroundStyle(Color.sub).panel()
+                }
+                ForEach(store.runs.dropFirst().prefix(3)) { run in
                   Button {
                     focus = run
                   } label: {
@@ -113,52 +112,14 @@ struct Home: View {
           reduced ? nil : .spring(duration: 0.42, bounce: 0.17), value: store.profile.order)
       }.background(Color.paper.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .onAppear { if store.previewCenter { data = true } }
+        .refreshable {
+          if store.linked.isEmpty { data = true } else { await store.refresh() }
+        }
         .sheet(isPresented: $settings) { Settings() }
         .sheet(isPresented: $data) { ImportPanel() }
         .sheet(item: $focus) { run in RunDetail(run: run) }
     }
-  }
-}
-
-struct Hero: View {
-  let report: Analysis
-  let date: Date
-  @Environment(\.dynamicTypeSize) var size
-  var body: some View {
-    VStack(alignment: .leading, spacing: 9) {
-      HStack(spacing: 6) {
-        Image(systemName: "sparkles").font(.subheadline)
-        Text("今日训练").font(.subheadline.bold())
-        Text("·  " + Fmt.date(date, "M月d日 EEE")).font(.caption.weight(.medium))
-      }
-      Spacer(minLength: 35)
-      ArrivalText(title: report.headline).id(report.headline)
-        .font(.system(size: size.isAccessibilitySize ? 42 : 32, weight: .bold, design: .rounded))
-        .minimumScaleFactor(0.58).lineLimit(1).padding(.trailing, 46)
-      HStack {
-        Text(report.context).font(.subheadline.weight(.medium)).foregroundStyle(
-          .white.opacity(0.85))
-      }
-      HStack(spacing: 5) {
-        Text("查看建议").font(.subheadline.bold())
-        Image(systemName: "arrow.up.right").font(.caption.bold())
-      }.padding(.horizontal, 16).frame(height: 40)
-        .glassEffect(.regular.tint(Color.white.opacity(0.09)).interactive(), in: .capsule)
-        .padding(.top, 6)
-    }.foregroundStyle(.white).padding(22).frame(
-      maxWidth: .infinity, minHeight: 226, alignment: .leading
-    )
-    .background {
-      GeometryReader { proxy in
-        SceneArt().overlay {
-          Image(systemName: "figure.run").font(.system(size: 24, weight: .bold))
-            .foregroundStyle(Color(rgb: 0xFFDE99))
-            .position(x: proxy.size.width * 0.803, y: proxy.size.height * 0.684)
-        }
-      }
-    }
-    .clipShape(RoundedRectangle(cornerRadius: 29))
-    .shadow(color: Color.fir.opacity(0.11), radius: 10, y: 6)
   }
 }
 
