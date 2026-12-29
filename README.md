@@ -1,61 +1,57 @@
-# RunTrace · 跑迹
+<p align="center">
+  <img src="App/Assets.xcassets/AppIcon.appiconset/RunTrace.png" width="76" alt="RunTrace 山路图标">
+</p>
+<h1 align="center">RunTrace · 跑迹</h1>
+<p align="center"><strong>用手表记录这一跑，用跑迹看看这些年跑过的路。</strong></p>
+<p align="center">
+  <a href="Docs/Sync.md">连接数据源</a>　·　<a href="Docs/Build.md">获取 iOS 构建</a>　·　<a href="PRIVACY.md">数据与隐私</a>
+</p>
 
-一款用 SwiftUI 编写的 iPhone 跑步日志。把来自不同设备的训练记录放在一起，按时间查看路线，结合当天体感决定下一次训练。
+<p align="center">
+  <img src="Docs/images/today.png" width="24%" alt="最近一跑的路线、配速和今日建议">
+  <img src="Docs/images/sync.png" width="24%" alt="同步中心里的四个来源">
+  <img src="Docs/images/atlas.png" width="24%" alt="将历次跑步叠加在一张轨迹图上">
+  <img src="Docs/images/coach.png" width="24%" alt="根据体感调整今天的训练">
+</p>
 
-当前为开发预览版，最低系统为 iOS 26。无需注册。首次打开显示**合成的示例数据**。
+跑迹把佳明、Apple 健康和 [running_page](https://github.com/yihong0618/running_page) 里的跑步记录放到同一本 iPhone 日志里。第一次连接可以带回过去的跑步，以后打开 App 就能检查新记录。已有的路线可以离线回看。
 
-## 已有功能
+**iOS 26+ · 开发预览版。** 截图使用示例数据。当前提供[自行构建和签名](Docs/Build.md)的方式，尚未上架 App Store。
 
-- **今日**显示近 7 天或 28 天的跑量、目标环、每日分布和训练日历。可以自定义目标，在设置中拖动模块排序。
-- **记录**按数据来源筛选跑步，查看时长、配速、可用的心率和轨迹。分享内容仅包含汇总数字。
-- **足迹**叠加路线并按时间播放。默认在设备上绘制轨迹，点击「显示地图」后才使用 Apple 地图。
-- **教练**根据近两周跑量、历史记录、当天体感和可用时间生成规则建议。体感为疼痛或不适时暂停跑步建议。相似时长的距离估算使用本地近邻加权统计。兼容设备可主动调用 Apple Foundation Models 解读趋势，模型不可用时保留规则建议。仅供一般健身参考。
+## 接上你正在用的设备
 
-## 导入
+点首页右上角的 **↻**，进入「同步中心」。连接成功后，个人记录会替换首页示例。
 
-点首页右上角的导入按钮。成功导入后自动切换到个人数据，示例不会计入跑量。
-
-| 来源 | 当前支持 | 限制 |
-| --- | --- | --- |
-| Apple 健康 | 手动只读导入跑步锻炼、距离和可用的锻炼路线 | 受来源写入内容、授权和设备能力限制 |
-| GPX | 带时间戳的跑步轨迹，按分段计算距离 | 时长取首末时间差，包含暂停 |
-| TCX | 跑步圈汇总、轨迹和可选心率 | 需有可用的时间和距离 |
-| FIT | 标准跑步 Session 与 Record、文件校验 | 仅支持常见活动文件子集，不含压缩包和多文件串联 |
-| running_page | 原始 activities.json 的跑步记录及编码折线 | 不支持部署站点生成的二进制文件 |
-
-同源标识相同或起始时间、距离和时长接近的记录会尝试合并，并补全缺失的轨迹和心率。请保留原始文件，去重存在误差。单文件最大 32 MB，每批最多 250 个文件、128 MB。请勿将真实运动导出文件提交到仓库。
-
-## 在 GitHub 构建和下载
-
-打开 [RunTrace iOS](https://github.com/xcouturecc/RunTrace/actions/workflows/ios.yml)，选择最近通过的运行记录。进入 Artifacts 后可下载下列压缩包。
-
-| 构建产物 | 用途 |
+| 平时用什么跑步 | 第一次怎么连 |
 | --- | --- |
-| RunTrace-iOS | 含真机 Release 版 RunTrace-unsigned.ipa、调试用 RunTrace-Simulator.zip 和 SHA256SUMS，保留 14 天 |
-| RunTrace-Previews | 首页、跑步记录、足迹、教练和深色首页的模拟器截图，保留 7 天 |
+| 佳明手表 | 选「佳明中国」或「Garmin 国际」，用自己的个人 API 密钥连接，选择近 30 天、90 天或全部历史。 |
+| Apple Watch | 选「Apple 健康」，允许读取锻炼、距离和路线。 |
+| 自己的 running_page | 选「running_page」，粘贴已公开的 GitHub 仓库链接或可直读的 `activities.json` 地址。 |
+| 手里已有运动文件 | 选「导入文件」，可以一次选择多个 FIT、GPX、TCX 或活动 JSON 文件。 |
 
-真机 IPA **尚未签名**，无法直接安装。需要在自己的 Apple Developer 团队下配置应用标识、HealthKit 能力、证书和匹配的描述文件。模拟器包仅适用于匹配的 iOS 模拟器。工作流不会上传至 TestFlight，也不会创建公开 Release。不要将签名材料提交至 Git。
+同一次晨跑可能既在佳明里，也在 Apple 健康里。跑迹会按来源标识、时间、距离和时长尝试合并。先收到距离、后收到路线时，能把轨迹补回原来的记录。
 
-主分支的代码变更和 Pull Request 会触发工作流。仅变更文档时可手动点击 Run workflow。标准托管 macOS 运行器使用私有仓库所属账号的 Actions 配额。
+[如何创建密钥、补齐历史和排查同步问题 →](Docs/Sync.md)
 
-## 开发与验证
+## 跑完以后
 
-在 Xcode 26 或更高版本中打开 `RunTrace.xcodeproj`，选择 RunTrace scheme。真机测试需配置自己的签名团队、唯一 Bundle ID 和 HealthKit 权限。源代码没有外部包依赖。
+- **今日**　看刚跑过的路线、距离、配速和心率。切换近 7 天与 28 天，展开每日跑量。
+- **记录**　按来源找到某次训练。分享摘要只带距离、时长和配速。
+- **足迹**　把不同日子的轨迹叠起来，拖动时间轴，看看哪些路越跑越熟。
+- **教练**　选今天的体感和空闲时间，查看建议与依据。支持中文端侧模型的设备还可以生成趋势解读。
 
-GitHub Actions 的 **RunTrace iOS** 工作流在托管 macOS 上编译、检查格式解析与训练逻辑、生成五张示例截图并执行交互测试。可以从 Actions 下载 `RunTrace-Previews`，或手动触发工作流。测试数据为合成记录，CI 不读取个人健康数据。
+<details>
+<summary>查看跑步记录和深色模式</summary>
+<p align="center">
+  <img src="Docs/images/log.png" width="35%" alt="跑步记录列表">
+  <img src="Docs/images/dark.png" width="35%" alt="深色模式下的今日页">
+</p>
+</details>
 
-- `App/` 包含 SwiftUI 界面、HealthKit、设备存储和模型接入。
-- `Core/` 包含数据结构、文件解析、去重和建议逻辑。
-- `Examples/`、`Tests/`、`UITests/` 分别提供示例文件、核心逻辑检查和模拟器交互测试。
+## 数据留在哪里
 
-## 数据边界
+不需要注册跑迹账号。凭据存在 iPhone 钥匙串，记录保存在设备上。断开连接后，已经同步的记录仍能查看。清空本机数据不会更改手表或来源平台上的记录。
 
-个人记录在应用支持目录以文件保护方式保存，排除系统备份。可在数据中心清空应用内的个人数据。不会删除来源平台的记录。端侧解读仅使用统计摘要和规则建议，不传入坐标、活动标题或设备账号。详见 [隐私说明](PRIVACY.md)。
+[隐私说明](PRIVACY.md) · [构建与测试](Docs/Build.md) · [参与开发](CONTRIBUTING.md)
 
-尚未接入 Garmin、Strava 等平台的在线授权或自动同步，暂不提供公开主页、云端账户、应用商店分发。请勿在代码、Issue 或日志中粘贴运动平台密码和令牌。
-
-## 致谢与状态
-
-产品灵感和数据兼容目标来自 [yihong0618/running_page](https://github.com/yihong0618/running_page)。本项目独立实现原生客户端。交互动效参考[这组示例](https://x.com/halfxai/status/2137719526162858209)，以 SwiftUI 实现，未引入 React 依赖。
-
-仓库目前处于私有准备阶段。公开发布前还需确认许可证，审查数据处理方式，并在真机上验证健康授权和端侧模型。
+感谢 [yihong0618/running_page](https://github.com/yihong0618/running_page) 的跑步主页和同步思路。RunTrace 是独立开发的 SwiftUI 客户端。

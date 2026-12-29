@@ -1,0 +1,31 @@
+# 构建 RunTrace
+
+## 从 GitHub Actions 获取
+
+在 [RunTrace iOS](https://github.com/xcouturecc/RunTrace/actions/workflows/ios.yml) 选择一次成功的运行，展开 Artifacts。
+
+| 下载项 | 内容 | 保留时间 |
+| --- | --- | --- |
+| RunTrace-iOS | 真机用 `RunTrace-unsigned.ipa`、模拟器用 `RunTrace-Simulator.zip`、`SHA256SUMS` | 14 天 |
+| RunTrace-Previews | 今日、同步中心、记录、足迹、教练和深色首页 | 7 天 |
+
+**未签名 IPA 不能直接安装到 iPhone。** 用自己的 Apple 开发者团队签名时，配置唯一的 App ID、HealthKit 权限和匹配的描述文件。调试用模拟器包只在相应平台的模拟器上运行。
+
+仓库尚未设置 TestFlight 或商店发布。主分支和 Pull Request 的源码变更会触发托管 macOS 构建，文档更新不会触发。需要重新生成产物时，可使用 Run workflow。
+
+## Xcode 工程
+
+使用 Xcode 26 或更高版本打开 `RunTrace.xcodeproj`，选中 RunTrace scheme。最低系统 iOS 26。工程使用系统框架，无第三方 Swift 包。
+
+| 位置 | 内容 |
+| --- | --- |
+| `App/Synchronizer.swift` | 设备钥匙串、凭据更新、调度、按来源提交同步结果 |
+| `App/Store.swift` | 本机数据与 HealthKit 增量查询 |
+| `Core/Sync.swift` | 佳明与跑步主页客户端、条件请求和原始 FIT 解包 |
+| `Core/Run.swift` | 归并规则、来源标识与合成样例 |
+| `Core/Coach.swift` | 跑量统计、保守的训练建议和相似训练估算 |
+| `Tests/`、`UITests/` | 数据格式、模拟接口请求和界面测试 |
+
+CI 用合成记录测试数据处理，在模拟器中检查连接入口与训练建议。不会请求私人 Garmin 密钥或读取个人健康记录。第三方接口的地区可用性、真机授权、iOS 后台调度与设备模型需要在支持的设备上单独验收。
+
+[同步配置](Sync.md) · [贡献说明](../CONTRIBUTING.md) · [隐私说明](../PRIVACY.md)
