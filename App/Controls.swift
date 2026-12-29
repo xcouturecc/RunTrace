@@ -73,7 +73,9 @@ struct Coach: View {
             HStack {
               Text("今天感觉怎么样？").font(.headline)
               Spacer()
-              if store.profile.checkIn.map({ !Calendar.current.isDate($0, inSameDayAs: store.now) }) ?? true {
+              if store.profile.checkIn.map({ !Calendar.current.isDate($0, inSameDayAs: store.now) })
+                ?? true
+              {
                 Text("默认正常").font(.caption).foregroundStyle(Color.sub)
               }
             }
@@ -129,10 +131,14 @@ struct Coach: View {
                 if copiedAt == stamp { copiedAt = nil }
               }
           }.padding(20).foregroundStyle(.white).frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-              LinearGradient(
-                colors: [Color(rgb: 0x146C58), Color.fir], startPoint: .topLeading,
-                endPoint: .bottomTrailing), in: .rect(cornerRadius: 26))
+            .background {
+              ZStack {
+                LinearGradient(
+                  colors: [Color(rgb: 0x105B4F), Color(rgb: 0x062D28)], startPoint: .topLeading,
+                  endPoint: .bottomTrailing)
+                ContourLines().opacity(0.46)
+              }.clipShape(.rect(cornerRadius: 26))
+            }
           VStack(alignment: .leading, spacing: 10) {
             Text("训练依据").font(.headline)
             Text(report.evidence + report.context + "。").font(.subheadline).lineSpacing(3)

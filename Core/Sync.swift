@@ -2,16 +2,20 @@ import Compression
 import Foundation
 
 enum Feed: String, Codable, Identifiable, CaseIterable, Sendable {
-  case garminCN, garminGlobal, health, page
+  case garminCN, corosCN, health, garminGlobal, corosUS, intervals, page
   var id: String { rawValue }
   var name: String {
     switch self {
     case .garminCN: "佳明中国"
     case .garminGlobal: "Garmin 国际"
+    case .corosCN: "高驰中国"
+    case .corosUS: "COROS 美国"
+    case .intervals: "Intervals.icu"
     case .health: "Apple 健康"
     case .page: "running_page"
     }
   }
+  var coros: Bool { self == .corosCN || self == .corosUS }
   var garmin: Bool { self == .garminCN || self == .garminGlobal }
   var host: String {
     self == .garminCN ? "personal.connectapi.garmin.cn" : "personal.connectapi.garmin.com"
@@ -45,7 +49,7 @@ enum SyncIssue: Error, LocalizedError, Equatable {
     invalidArchive, size, differentOwner
   var errorDescription: String? {
     switch self {
-    case .credentials: "密钥无效或过期。请核对账号地区，重新连接。"
+    case .credentials: "凭据无效或登录已过期，请核对账号及地区后重新连接。"
     case .keychain: "钥匙串不可用，请解锁设备或重新连接。"
     case .refused: "服务拒绝了请求，请确认账号权限和地区。"
     case .unavailable: "服务暂时不可用，稍后重试。"
@@ -67,7 +71,7 @@ struct WireResponse: Sendable {
   var modified: String?
   func check() throws {
     switch code {
-    case 200: break
+    case 200...299: break
     case 401: throw SyncIssue.credentials
     case 403: throw SyncIssue.refused
     case 404: throw SyncIssue.missingFile
@@ -105,7 +109,7 @@ final class DirectNetwork: NSObject, URLSessionTaskDelegate, Sendable {
     defer { stream.task.cancel() }
     guard response.expectedContentLength <= Int64(limit) else { throw SyncIssue.size }
     var data = Data()
-    if http.statusCode == 200 {
+    if (200...299).contains(http.statusCode) {
       for try await byte in stream {
         if data.count >= limit { throw SyncIssue.size }
         data.append(byte)
@@ -285,6 +289,24 @@ struct GarminFeed: Sendable {
       offset += rows.count
     }
     if output.isEmpty && skipped > 0 { throw SyncIssue.badData }
+    return try await TrackQueue.complete(
+      feed: feed, state: next, records: output, existing: existing, missing: missing,
+      budget: budget, skipped: skipped
+    ) { id in
+      guard let numeric = Int64(id), numeric > 0 else { throw SyncIssue.badData }
+      return try await get("/download-service/files/activity/\(numeric)", token: token)
+    }
+  }
+}
+
+enum TrackQueue {
+  static func complete(
+    feed: Feed, state: Connection, records: [Run], existing: [Run], missing: [String], budget: Int,
+    skipped: Int, download: (String) async throws -> Data
+  ) async throws -> ChangeSet {
+    var output = records
+    var next = state
+    let knownRoutes = Set(existing.filter { $0.hasPath }.flatMap(\.identities))
     // Pending IDs survive the rolling date window, including delayed GPS uploads.
     var queue = [String]()
     var unique = Set<String>()
@@ -297,15 +319,14 @@ struct GarminFeed: Sendable {
     var attempted = 0
     for id in queue {
       try Task.checkCancellation()
-      guard attempted < budget, (state.routeFailures[id] ?? 0) < 3, let numeric = Int64(id),
-        numeric > 0
+      guard attempted < budget, (state.routeFailures[id] ?? 0) < 3
       else {
         deferred.append(id)
         continue
       }
       attempted += 1
       do {
-        let bytes = try await get("/download-service/files/activity/\(numeric)", token: token)
+        let bytes = try await download(id)
         let raw = try FITArchive.unpack(bytes)
         guard let track = try FIT.read(raw).first(where: { $0.hasPath }) else {
           throw SyncIssue.invalidArchive

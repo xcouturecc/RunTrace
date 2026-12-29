@@ -53,13 +53,13 @@ struct RunRow: View {
   var body: some View {
     HStack(spacing: 13) {
       ZStack {
-        RoundedRectangle(cornerRadius: 16).fill(Color.pale)
+        RoundedRectangle(cornerRadius: 16).fill(Color.tone(0xE1F1E9, 0x1D4137))
         if run.hasPath {
           Trace(logs: [run]).padding(5)
         } else {
           Image(systemName: "figure.run").foregroundStyle(Color.leaf)
         }
-      }.frame(width: 60, height: 60)
+      }.frame(width: 54, height: 54)
       VStack(alignment: .leading, spacing: 7) {
         Text(run.title).font(.subheadline.bold()).lineLimit(1)
         Text(Fmt.date(run.start, "M月d日") + " · " + run.source).font(.caption).foregroundStyle(
@@ -95,18 +95,46 @@ struct History: View {
   @State private var selected: Run?
   @State private var importing = false
   var body: some View {
-    let filtered = store.runs.filter { source == "全部来源" || $0.source == source }
+    let filtered = store.runs.filter { run in
+      source == "全部来源" || run.source == source
+        || run.identities.contains(where: { $0.hasPrefix(source + ":") })
+    }
     let total = Totals(filtered)
+    let aliases = store.runs.flatMap(\.identities).compactMap {
+      $0.split(separator: ":").first.map(String.init)
+    }
+    let sources = ["全部来源"] + Set(store.runs.map(\.source) + aliases).sorted()
     NavigationStack {
       ScrollView {
-        LazyVStack(spacing: 12) {
-          Numbers(entries: [
-            ("总距离 km", Fmt.km(total.km)), ("跑步次数", "\(total.count)"),
-            ("平均配速 /km", Fmt.pace(total.seconds, total.km)),
-          ]).panel()
+        LazyVStack(spacing: 0) {
+          HStack {
+            Text("跑步记录").font(.largeTitle.bold())
+            Spacer()
+            Button {
+              importing = true
+            } label: {
+              Image(systemName: "tray.and.arrow.down").frame(width: 28, height: 31)
+            }.buttonStyle(.glass).buttonBorderShape(.circle).accessibilityLabel("导入数据")
+          }.padding(.top, 8).padding(.bottom, 16)
+          VStack(spacing: 18) {
+            Numbers(entries: [
+              ("总距离 km", Fmt.km(total.km)), ("跑步次数", "\(total.count)"),
+              ("平均配速 /km", Fmt.pace(total.seconds, total.km)),
+            ])
+            if let mostRecent = filtered.first {
+              WeekRhythm(runs: filtered, latest: mostRecent.start)
+            }
+          }.padding(.vertical, 19).padding(.horizontal, 14).foregroundStyle(.white).background {
+            ZStack {
+              LinearGradient(
+                colors: [Color(rgb: 0x0B332D), Color(rgb: 0x196754)], startPoint: .bottomLeading,
+                endPoint: .topTrailing)
+              ContourLines().opacity(0.56)
+            }.clipShape(.rect(cornerRadius: 24))
+          }.environment(\.colorScheme, .dark)
           HStack {
             Menu {
-              ForEach(["全部来源"] + Set(store.runs.map(\.source)).sorted(), id: \.self) { item in
+              ForEach(sources, id: \.self) { item in
                 Button(item) { source = item }
               }
             } label: {
@@ -114,7 +142,7 @@ struct History: View {
             }
             Spacer()
             if store.demo { Text("示例数据").font(.caption).foregroundStyle(Color.sub) }
-          }.padding(.vertical, 5)
+          }.padding(.vertical, 17)
           if filtered.isEmpty {
             ContentUnavailableView(
               "暂无跑步记录", systemImage: "figure.run", description: Text("点击右上角导入运动数据。"))
@@ -123,13 +151,13 @@ struct History: View {
             Button {
               selected = run
             } label: {
-              RunRow(run: run).panel(14)
+              RunRow(run: run).padding(.vertical, 12)
             }
             .buttonStyle(SpringButton())
+            Divider().padding(.leading, 67)
           }
         }.padding(.horizontal, 18).frame(maxWidth: 600)
-      }.background(Color.paper).navigationTitle("跑步记录")
-        .toolbar { Button("导入数据", systemImage: "tray.and.arrow.down") { importing = true } }
+      }.background(Color.paper).toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $importing) { ImportPanel() }
         .sheet(item: $selected) { run in RunDetail(run: run) }
         .onChange(of: store.demo) { source = "全部来源" }
@@ -161,6 +189,7 @@ struct Routes: View {
           LinearGradient(
             colors: [Color(rgb: 0x184A3F), Color(rgb: 0x0C2824)], startPoint: .topLeading,
             endPoint: .bottomTrailing)
+          ContourLines().opacity(0.8)
           Canvas { ctx, s in
             var p = Path()
             for x in stride(from: 0.0, to: s.width, by: 24) {
@@ -173,7 +202,19 @@ struct Routes: View {
             }
             ctx.stroke(p, with: .color(.white.opacity(0.065)), lineWidth: 0.7)
           }
-          Trace(logs: Array(logs.reversed()), progress: progress, dark: true).padding(28)
+          Trace(logs: Array(logs.reversed()), progress: progress, dark: true).padding(36).shadow(
+            color: Color(rgb: 0x76FFD7).opacity(0.28), radius: 6)
+          VStack {
+            HStack {
+              Label(
+                "\(logs.count) 条轨迹",
+                systemImage: "point.bottomleft.forward.to.point.topright.scurvepath"
+              ).font(.caption.bold())
+              Spacer()
+              Image(systemName: "location.north.fill").font(.footnote)
+            }
+            Spacer()
+          }.foregroundStyle(.white.opacity(0.87)).padding(18).allowsHitTesting(false)
         }
       }.frame(height: 320).clipShape(.rect(cornerRadius: 26))
       HStack {
@@ -222,6 +263,14 @@ struct Atlas: View {
     NavigationStack {
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
+          HStack {
+            Text("跑步足迹").font(.largeTitle.bold())
+            Spacer()
+            if store.demo {
+              Text("示例数据").font(.caption.bold()).foregroundStyle(Color.leaf).padding(8).background(
+                Color.pale, in: .capsule)
+            }
+          }.padding(.top, 8)
           Picker("轨迹范围", selection: $period) {
             Text("全部").tag(0)
             Text("近 28 天").tag(28)
@@ -240,7 +289,7 @@ struct Atlas: View {
               .font(.footnote).foregroundStyle(Color.sub)
           }
         }.padding(.horizontal, 18).frame(maxWidth: 600)
-      }.background(Color.paper).navigationTitle("跑步足迹")
+      }.background(Color.paper).toolbar(.hidden, for: .navigationBar)
     }
   }
 }
@@ -281,5 +330,33 @@ struct RunDetail: View {
       }.background(Color.paper).navigationTitle(run.title).navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("完成") { dismiss() } }
     }
+  }
+}
+
+struct WeekRhythm: View {
+  let runs: [Run]
+  let latest: Date
+  var body: some View {
+    let stop = day(1, from: latest)
+    let begin = day(-28, from: stop)
+    let groups = Dictionary(grouping: runs.filter { $0.start >= begin }) { day(from: $0.start) }
+    let bars = (0..<28).map { i in Totals(groups[day(i, from: begin)] ?? []).km }
+    let top = max(1, bars.max() ?? 0)
+    VStack(spacing: 7) {
+      HStack(alignment: .bottom, spacing: 4) {
+        ForEach(0..<28, id: \.self) { i in
+          let color = i == 27 ? Color.sun : Color(rgb: 0x94EDD0)
+          Capsule().fill(bars[i] == 0 ? Color.white.opacity(0.22) : color).frame(
+            height: 4 + 40 * bars[i] / top)
+        }
+      }.frame(height: 44, alignment: .bottom)
+      HStack {
+        Text(Fmt.date(begin, "M/d"))
+        Spacer()
+        Text("每日跑量 · km")
+        Spacer()
+        Text(Fmt.date(latest, "M/d"))
+      }.font(.caption2.weight(.medium)).foregroundStyle(.white.opacity(0.82))
+    }.accessibilityElement(children: .combine)
   }
 }

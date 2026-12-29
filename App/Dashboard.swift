@@ -20,23 +20,15 @@ struct SyncHeader: View {
             width: 28, height: 31)
         }.buttonStyle(.glass).buttonBorderShape(.circle).accessibilityLabel("自定义首页")
         Button(action: center) {
-          Image(systemName: "arrow.triangle.2.circlepath").font(.body.bold())
-            .frame(width: 28, height: 31).symbolEffect(.rotate, isActive: store.busy)
-        }.buttonStyle(.glassProminent).buttonBorderShape(.circle).foregroundStyle(Color.onLeaf)
+          HStack(spacing: 5) {
+            Image(systemName: "arrow.triangle.2.circlepath").font(.subheadline.bold()).symbolEffect(
+              .rotate, isActive: store.busy)
+            Text("同步").font(.subheadline.bold()).lineLimit(1)
+          }.frame(minHeight: 31)
+        }.buttonStyle(.glassProminent).foregroundStyle(Color.onLeaf)
           .accessibilityLabel("同步中心").accessibilityIdentifier("syncCenter")
       }.padding(.top, 6)
-      if store.linked.isEmpty {
-        Button(action: center) {
-          HStack(spacing: 10) {
-            Image(systemName: "applewatch").font(.title3)
-            Text("连接佳明、Apple 健康或跑步主页")
-              .lineLimit(1).minimumScaleFactor(0.76)
-            Spacer(minLength: 2)
-            Image(systemName: "arrow.right").font(.caption.bold())
-          }.font(.subheadline.weight(.medium)).padding(.horizontal, 14).frame(minHeight: 44)
-            .foregroundStyle(Color.leaf).background(Color.pale, in: .rect(cornerRadius: 16))
-        }.buttonStyle(SpringButton())
-      } else {
+      if !store.linked.isEmpty {
         HStack(spacing: 8) {
           Button(action: center) {
             HStack(spacing: 6) {
@@ -61,6 +53,7 @@ struct SyncHeader: View {
     }
   }
   var status: String {
+    if let route = store.forwarding { return route.name }
     if let f = store.syncing { return "正在同步 " + f.name }
     if store.hasSyncIssue { return "部分来源未更新，点此查看原因" }
     if let last = store.latestRefresh {
@@ -99,63 +92,60 @@ struct ContourLines: View {
 struct LastActivity: View {
   let run: Run
   let showingRoute: Bool
+  @Environment(\.accessibilityReduceMotion) var reduced
+  @State private var traced = false
   var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
+    VStack(spacing: 0) {
+      VStack(alignment: .leading, spacing: 0) {
+        HStack(spacing: 6) {
+          Image(systemName: "figure.run").font(.subheadline.bold()).foregroundStyle(
+            Color(rgb: 0xBDFFDC))
+          Text("最近一次").font(.subheadline.bold())
+          Spacer()
+        }
+        Text(Fmt.date(run.start, "M月d日  HH:mm")).font(.caption.weight(.medium)).foregroundStyle(
+          .white.opacity(0.84)
+        ).padding(.top, 5)
+        Spacer(minLength: 12)
+        HStack(alignment: .lastTextBaseline, spacing: 6) {
+          Text(String(format: "%.2f", run.km)).font(
+            .system(size: 68, weight: .bold, design: .rounded)
+          ).tracking(-2.8).contentTransition(.numericText(value: run.km))
+          Text("km").font(.system(.title3, design: .rounded).weight(.medium)).foregroundStyle(
+            .white.opacity(0.85))
+        }.lineLimit(1).minimumScaleFactor(0.52).padding(.trailing, 90)
+        Text(run.title + "  ·  " + run.source).font(.footnote.weight(.medium)).lineLimit(1)
+          .foregroundStyle(.white.opacity(0.9)).padding(.trailing, 76)
+      }.padding(20).frame(minHeight: 197)
+        .background {
+          SceneArt()
+        }.clipped()
       HStack(spacing: 6) {
-        Image(systemName: "figure.run").font(.body.bold()).foregroundStyle(Color(rgb: 0x9FF6CE))
-        Text("最近一次").font(.subheadline.bold())
-        Text("· " + Fmt.date(run.start, "M月d日 HH:mm")).font(.caption.weight(.medium))
-          .foregroundStyle(.white.opacity(0.8))
-        Spacer()
-        Image(systemName: "arrow.up.right").font(.subheadline.bold()).frame(width: 32, height: 32)
-          .glassEffect(.regular.interactive(), in: .circle)
-      }
-      HStack(alignment: .lastTextBaseline, spacing: 5) {
-        Text(String(format: "%.2f", run.km)).font(
-          .system(size: 54, weight: .bold, design: .rounded)
-        )
-        .tracking(-1.6).contentTransition(.numericText(value: run.km))
-        Text("km").font(.headline).foregroundStyle(.white.opacity(0.8))
-      }.lineLimit(1).minimumScaleFactor(0.55).padding(.trailing, 110)
-      Text(run.title + "  ·  " + run.source).font(.footnote.weight(.medium)).lineLimit(1)
-        .foregroundStyle(Color(rgb: 0xBCDDD2)).padding(.top, -10).padding(.trailing, 106)
-      Divider().overlay(.white.opacity(0.2))
-      HStack(spacing: 0) {
         stat("配速 /km", run.pace)
         stat("时长", Fmt.duration(run.seconds))
         stat("心率 bpm", run.pulse.map(String.init) ?? "—")
-      }
-    }.foregroundStyle(.white).padding(.horizontal, 20).padding(.vertical, 17)
-      .background {
-        ZStack {
-          LinearGradient(
-            colors: [Color(rgb: 0x082F2A), Color(rgb: 0x104B3D), Color(rgb: 0x208269)],
-            startPoint: .bottomLeading, endPoint: .topTrailing)
-          ContourLines()
-          LinearGradient(
-            colors: [Color(rgb: 0x042823).opacity(0.7), .clear], startPoint: .leading,
-            endPoint: .trailing)
-          GeometryReader { proxy in
-            Group {
-              if showingRoute && run.hasPath {
-                Trace(logs: [run], dark: true).shadow(
-                  color: Color(rgb: 0x6AFFC4).opacity(0.5), radius: 6)
-              } else {
-                Image(systemName: "figure.run").font(.system(size: 68, weight: .semibold))
-                  .foregroundStyle(.white.opacity(0.2))
+        if showingRoute && run.hasPath {
+          Trace(logs: [run], progress: traced || reduced ? 1 : 0, dark: true)
+            .frame(width: 56, height: 51).padding(2)
+            .background(.white.opacity(0.08), in: .rect(cornerRadius: 15))
+            .onAppear {
+              withAnimation(reduced ? nil : .timingCurve(0.2, 0.78, 0.28, 1, duration: 1.1)) {
+                traced = true
               }
-            }.frame(width: proxy.size.width * 0.36, height: proxy.size.height * 0.44)
-              .position(x: proxy.size.width * 0.755, y: proxy.size.height * 0.42)
-          }
+            }
+        } else {
+          Image(systemName: "arrow.up.right").font(.headline).frame(width: 40, height: 45)
         }
-      }.clipShape(.rect(cornerRadius: 28)).shadow(color: Color.fir.opacity(0.12), radius: 10, y: 5)
+      }.padding(.leading, 20).padding(.trailing, 14).padding(.vertical, 12)
+        .background(Color(rgb: 0x092F2A))
+    }.foregroundStyle(.white).clipShape(.rect(cornerRadius: 28))
+      .shadow(color: Color.fir.opacity(0.16), radius: 11, y: 5)
   }
   func stat(_ title: String, _ value: String) -> some View {
-    VStack(alignment: .leading, spacing: 3) {
-      Text(title).font(.caption2.weight(.medium)).foregroundStyle(.white.opacity(0.72))
-      Text(value).font(.system(.title3, design: .rounded).bold()).lineLimit(1).minimumScaleFactor(
-        0.7)
-    }.frame(maxWidth: .infinity, alignment: .leading)
+    VStack(alignment: .leading, spacing: 5) {
+      Text(title).font(.caption2.weight(.medium)).foregroundStyle(Color(rgb: 0xADD2C8))
+      Text(value).font(.system(.title3, design: .rounded).bold()).monospacedDigit()
+    }.lineLimit(1).minimumScaleFactor(0.65).frame(maxWidth: .infinity, alignment: .leading)
   }
 }
 
@@ -163,17 +153,20 @@ struct Hero: View {
   let report: Analysis
   let date: Date
   var body: some View {
-    HStack(spacing: 12) {
-      SceneArt().frame(width: 72, height: 72).clipShape(.rect(cornerRadius: 19))
+    HStack(spacing: 13) {
+      Image(systemName: "sparkles").font(.system(size: 23, weight: .medium)).foregroundStyle(
+        Color.tone(0xA34B14, 0xFFBC74)
+      )
+      .frame(width: 50, height: 50).background(Color.tone(0xFFE9CC, 0x513620), in: .circle)
       VStack(alignment: .leading, spacing: 5) {
-        Label("今日建议", systemImage: "sparkles").font(.caption.bold()).foregroundStyle(Color.leaf)
+        Text("今日建议  ·  " + report.context).font(.caption.weight(.medium)).foregroundStyle(Color.sub)
+          .lineLimit(1)
         ArrivalText(title: report.headline).id(report.headline)
-          .font(.system(.title3, design: .rounded).bold()).minimumScaleFactor(0.75).lineLimit(1)
-        Text(report.context).font(.caption).foregroundStyle(Color.sub)
+          .font(.system(.title3, design: .rounded).bold()).minimumScaleFactor(0.72).lineLimit(1)
       }
       Spacer(minLength: 0)
-      Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Color.sub).padding(
-        .trailing, 4)
-    }.panel(13).contentShape(.rect)
+      Image(systemName: "arrow.up.right").font(.subheadline.bold()).foregroundStyle(Color.ink)
+        .frame(width: 36, height: 36).background(Color.paper, in: .circle)
+    }.padding(.horizontal, 4).panel(13).contentShape(.rect)
   }
 }

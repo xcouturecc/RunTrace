@@ -34,6 +34,27 @@ final class RunTraceUITests: XCTestCase {
     XCTAssertTrue(copy.wait(for: \.label, toEqual: "复制训练安排", timeout: 4))
   }
 
+  @MainActor func testCorosAndTransferSafety() throws {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = [
+      "-preview", "-center", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN",
+    ]
+    app.launch()
+    let coros = app.buttons["connect-corosCN"]
+    XCTAssertTrue(coros.waitForExistence(timeout: 15))
+    coros.tap()
+    let join = app.buttons["连接并同步"]
+    XCTAssertTrue(join.waitForExistence(timeout: 6))
+    XCTAssertFalse(join.isEnabled)
+    app.buttons["完成"].firstMatch.tap()
+    let transfer = app.buttons["跨平台同步"]
+    XCTAssertTrue(transfer.waitForExistence(timeout: 6))
+    transfer.tap()
+    XCTAssertTrue(app.buttons["连接高驰中国"].waitForExistence(timeout: 6))
+    XCTAssertFalse(app.switches["自动转同步新跑步"].exists)
+  }
+
   @MainActor func testDataIsolationAndReturn() throws {
     continueAfterFailure = false
     let app = XCUIApplication()
@@ -51,10 +72,12 @@ final class RunTraceUITests: XCTestCase {
     app.buttons["完成"].firstMatch.tap()
     let personal = app.buttons["切换到我的记录"]
     XCTAssertTrue(personal.waitForExistence(timeout: 6))
+    if !personal.isHittable { app.swipeUp() }
     personal.tap()
     app.buttons["完成"].firstMatch.tap()
     XCTAssertTrue(app.buttons["导入第一条跑步记录"].waitForExistence(timeout: 5))
     open.tap()
+    if !app.buttons["查看示例数据"].isHittable { app.swipeUp() }
     app.buttons["查看示例数据"].tap()
     app.buttons["完成"].firstMatch.tap()
     XCTAssertTrue(app.buttons["切换示例数据"].waitForExistence(timeout: 5))

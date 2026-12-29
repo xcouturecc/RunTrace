@@ -3,4 +3,5 @@
 <plist version="1.0"><dict>
 <key>BGTaskSchedulerPermittedIdentifiers</key><array><string>studio.runtrace.mobile.refresh</string></array>
 <key>UIBackgroundModes</key><array><string>fetch</string></array>
+<key>NSHealthUpdateUsageDescription</key><string>仅在你确认转同步后，将所选跑步的时间、时长和距离写入 Apple 健康。</string>
 </dict></plist>

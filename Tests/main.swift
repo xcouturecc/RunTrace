@@ -199,4 +199,124 @@ zipper.waitUntilExit()
 let zipped = try Data(contentsOf: fixtureDirectory.appendingPathComponent("test.zip"))
 let unwrapped = try FITArchive.unpack(zipped)
 check(unwrapped == apiFixture, "extract original FIT from ZIP")
+
+let coros = CorosFeed(
+  feed: .corosCN,
+  send: { req, _ in
+    let url = req.url!
+    if url.host == "files.example.org" {
+      precondition(
+        req.value(forHTTPHeaderField: "accessToken") == nil
+          && req.value(forHTTPHeaderField: "Cookie") == nil)
+      return WireResponse(code: 200, data: apiFixture)
+    }
+    precondition(url.host == "teamcnapi.coros.com")
+    switch url.path {
+    case "/account/login":
+      precondition(
+        req.httpMethod == "POST"
+          && !String(decoding: req.httpBody!, as: UTF8.self).contains("fixturePassword"))
+      return WireResponse(
+        code: 200,
+        data: Data(#"{"result":"0000","data":{"accessToken":"fixture","userId":"12"}}"#.utf8))
+    case "/activity/query":
+      precondition(req.value(forHTTPHeaderField: "accessToken") == "fixture")
+      if url.absoluteString.contains("pageNumber=2") {
+        return WireResponse(
+          code: 200,
+          data: Data(
+            #"{"data":{"totalPage":2,"dataList":[{"labelId":902,"sportType":101,"startTime":1700086400,"distance":4100,"totalTime":1400}]}}"#
+              .utf8))
+      }
+      return WireResponse(
+        code: 200,
+        data: Data(
+          #"{"data":{"totalPage":2,"dataList":[{"labelId":"477872651163959602","sportType":100,"name":"公园跑","startTime":1700000000,"distance":8100,"workoutTime":2910,"avgHr":142}]}}"#
+            .utf8))
+    default:
+      precondition(
+        req.httpMethod == "POST"
+          && url.absoluteString.contains("labelId=477872651163959602&sportType=100&fileType=4"))
+      return WireResponse(
+        code: 200,
+        data: Data(#"{"data":{"fileUrl":"https://files.example.org/file.fit?expires=42"}}"#.utf8))
+    }
+  })
+let session = try await coros.login(account: "runner", password: "fixturePassword")
+var full = Connection()
+full.rangeDays = 0
+let china = try await coros.fetch(value: session, state: full, existing: [])
+check(
+  china.runs.count == 2 && china.runs[0].km == 8.1 && china.runs[0].hasPath
+    && china.runs[0].pulse == 142,
+  "COROS China, legacy sign-in, multiple pages, large IDs, isolated signed FIT download")
+check(
+  !china.runs[1].hasPath && china.state.pending.isEmpty && china.state.accountID == "12",
+  "indoor running and session owner")
+let us = CorosFeed(
+  feed: .corosUS,
+  send: { req, _ in
+    precondition(
+      req.url?.host == "teamapi.coros.com" && req.value(forHTTPHeaderField: "Cookie") == nil)
+    return WireResponse(code: 200, data: Data(#"{"result":"0000","data":{"count":0}}"#.utf8))
+  })
+let empty = try await us.fetch(value: session, state: full, existing: [])
+check(empty.runs.isEmpty, "US count=0 may omit dataList")
+let retry = try await coros.fetch(value: session, state: full, existing: [], budget: 0)
+check(retry.state.pending.count == 1, "queue only outdoor COROS paths")
+full.accountID = "111"
+do {
+  _ = try await us.fetch(value: session, state: full, existing: [])
+  check(false, "changed COROS account refused")
+} catch SyncIssue.differentOwner { check(true, "changed COROS account refused") }
+let icu = IntervalsFeed(
+  key: "fake",
+  send: { req, _ in
+    precondition(
+      req.url?.host == "intervals.icu"
+        && req.value(forHTTPHeaderField: "Authorization") == "Basic "
+          + Data("API_KEY:fake".utf8).base64EncodedString()
+    )
+    if req.httpMethod == "POST" {
+      let body = try JSONSerialization.jsonObject(with: req.httpBody!) as! [[String: Any]]
+      precondition(
+        req.url?.path.hasSuffix("activities/manual/bulk") == true
+          && body[0]["distance"] as? Double == 8100 && body[0]["external_id"] != nil
+          && body[0]["average_heartrate"] == nil
+          && !String(decoding: req.httpBody!, as: UTF8.self).contains("公园跑"))
+      return WireResponse(code: 201, data: Data(#"[{"id":"i99"}]"#.utf8))
+    }
+    if req.url!.path.hasSuffix("/0") {
+      return WireResponse(code: 200, data: Data(#"{"id":"i24"}"#.utf8))
+    }
+    return WireResponse(
+      code: 200,
+      data: Data(
+        #"[{"id":"i3","type":"Run","distance":5020,"start_date":"2024-03-01T00:00:00Z","moving_time":1800},{"id":"i4","type":"Ride"},{"id":"i5","type":"Run","source":"STRAVA"}]"#
+          .utf8))
+  })
+let incoming = try await icu.fetch(state: Connection())
+check(
+  incoming.runs.count == 1 && incoming.runs[0].seconds == 1800 && incoming.state.accountID == "i24",
+  "Intervals run summary, omit other sports and restricted sources")
+let remoteID = try await icu.write(china.runs[0])
+check(remoteID == "i99", "Intervals manual upsert includes stable ID and only summary data")
+let outgoing = Transfer(from: .corosCN, to: .intervals)
+check(
+  Transfer.all.count == 12 && Set(Transfer.all.map(\.id)).count == 12
+    && Transfer.all.allSatisfy { $0.from != $0.to }, "12 independent one-way transfers")
+check(
+  outgoing.pending(china.runs, since: .now).isEmpty
+    && outgoing.pending(china.runs, since: .distantPast).count == 2, "new runs only by default")
+var delivered = china.runs[0]
+delivered.linkedIDs = ["Intervals.icu:" + remoteID]
+check(outgoing.pending([delivered], since: .distantPast).isEmpty, "skip acknowledged writes")
+check(
+  Transfer(from: .intervals, to: .health).pending([delivered], since: .distantPast).isEmpty,
+  "no forwarding of received copies")
+let both = Transfer.all.filter { Set([$0.from, $0.to]) == Set([Feed.health, Feed.intervals]) }
+check(
+  both.count == 2
+    && Transfer(from: .health, to: .corosCN).pending([withApple], since: .distantPast).isEmpty,
+  "only authorized directions")
 print("Passed \(count) checks.")

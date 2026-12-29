@@ -67,7 +67,9 @@ struct SpringButton: ButtonStyle {
 
 struct SceneArt: View {
   @Environment(\.accessibilityReduceMotion) var reduced
+  @Environment(\.colorScheme) var scheme
   var body: some View {
+    let night = scheme == .dark
     TimelineView(.animation(minimumInterval: 1 / 18, paused: reduced)) { t in
       let phase = reduced ? 0.0 : sin(t.date.timeIntervalSinceReferenceDate * 0.33)
       Canvas { ctx, s in
@@ -81,15 +83,31 @@ struct SceneArt: View {
         ctx.fill(
           box,
           with: .linearGradient(
-            Gradient(colors: [ink(0x4E918C), ink(0xBAD3B9), ink(0xFAD49A), ink(0xFFE3AE)]),
+            Gradient(
+              colors: night
+                ? [ink(0x10283B), ink(0x255074), ink(0x538EA2), ink(0xFF9769)]
+                : [ink(0x307C79), ink(0xACCFBC), ink(0xFFCD86), ink(0xFFE7B3)]),
             startPoint: pt(105, 0), endPoint: pt(299, 134)))
-        let sun = pt(295 + phase * 3, 55 + phase * 2)
+        let sun = pt(295 + phase * 3, 51 + phase * 2)
+        if night {
+          for i in 0..<38 {
+            let star = Double(i % 3) * 0.48 + 0.6
+            blob(
+              CGRect(x: Double(i * 97 % 379), y: Double(i * 83 % 67), width: star, height: star),
+              .white.opacity(0.72))
+          }
+        }
         ctx.fill(
           box,
           with: .radialGradient(
-            .init(colors: [ink(0xFFF5C9), ink(0xFFD490).opacity(0.52), .clear]), center: sun,
+            .init(
+              colors: night
+                ? [ink(0xD8F5FF), ink(0x9CC5EB).opacity(0.24), .clear]
+                : [ink(0xFFF5C9), ink(0xFFD490).opacity(0.52), .clear]), center: sun,
             startRadius: 4, endRadius: 124))
-        blob(CGRect(x: sun.x - 23, y: sun.y - 23, width: 46, height: 46), ink(0xFFF5CB))
+        blob(
+          CGRect(x: sun.x - 23, y: sun.y - 23, width: 46, height: 46),
+          ink(night ? 0xECF9FF : 0xFFF5CB))
         for i in 0...3 {
           let h = Double(i)
           blob(
@@ -149,7 +167,33 @@ struct SceneArt: View {
           tree.addLine(to: pt(x + 0.12 * h, y))
           ctx.fill(tree, with: .color(ink(0x103F34)))
         }
-        for j in 0..<3 {
+        if night {
+          ctx.fill(
+            Path(CGRect(x: 0, y: 0, width: 380, height: 230)),
+            with: .linearGradient(
+              .init(colors: [.clear, ink(0x09223A).opacity(0.52)]), startPoint: pt(200, 65),
+              endPoint: pt(200, 160)))
+        }
+        // A distant runner on the bend. The actual recorded track is drawn separately.
+        func limb(_ points: [CGPoint], _ width: CGFloat, _ color: Color) {
+          var p = Path()
+          p.addLines(points)
+          ctx.stroke(
+            p, with: .color(color),
+            style: .init(lineWidth: width, lineCap: .round, lineJoin: .round))
+        }
+        let shadow = ink(0x08292A)
+        limb([pt(281, 178), pt(274, 185), pt(273, 193)], 3, shadow)
+        limb([pt(281, 178), pt(287, 185), pt(282, 190)], 3.1, shadow)
+        limb([pt(279, 166), pt(275, 171), pt(276, 176)], 2.5, shadow)
+        limb([pt(284, 166), pt(289, 171), pt(291, 166)], 2.3, shadow)
+        limb([pt(280, 177), pt(282, 167)], 7.2, ink(0xFF6741))
+        limb([pt(281, 177), pt(282, 173)], 7.1, shadow)
+        blob(CGRect(x: 279.6, y: 157, width: 6.4, height: 7), shadow)
+        limb([pt(279, 160), pt(287, 160)], 1.7, shadow)
+        limb([pt(272, 194), pt(275, 194)], 1.9, ink(0xFFF3CE))
+        limb([pt(281, 190), pt(283, 191)], 1.9, ink(0xFFF3CE))
+        for j in 0..<(night ? 0 : 3) {
           let x = 222 + Double(j * 14) + phase * 7
           let y = 52 - Double(j % 2) * 7 + phase * 2
           var bird = Path()
@@ -161,7 +205,7 @@ struct SceneArt: View {
         ctx.fill(
           box,
           with: .linearGradient(
-            .init(colors: [ink(0x032F2B).opacity(0.85), ink(0x043932).opacity(0.5), .clear]),
+            .init(colors: [ink(0x032F2B).opacity(0.90), ink(0x043932).opacity(0.61), .clear]),
             startPoint: pt(0, 126), endPoint: pt(263, 69)))
       }
     }.accessibilityHidden(true)

@@ -43,18 +43,25 @@ enum Vault {
 
 enum SyncJob {
   static let name = "studio.runtrace.mobile.refresh"
+  static let send: SendRequest = { request, limit in
+    try await DirectNetwork.send(request, limit: limit)
+  }
   static func pull(
     _ source: Feed, value: String, state: Connection, existing: [Run], authorize: Bool,
     background: Bool
   ) async throws -> ChangeSet {
-    let send: SendRequest = { request, limit in try await DirectNetwork.send(request, limit: limit)
-    }
+
     switch source {
     case .health:
       return try await Sources.health(state: state, authorize: authorize, existing: existing)
     case .garminCN, .garminGlobal:
       let client = GarminFeed(feed: source, key: value, send: send)
       return try await client.fetch(state: state, existing: existing, budget: background ? 2 : 12)
+    case .corosCN, .corosUS:
+      return try await CorosFeed(feed: source, send: send).fetch(
+        value: value, state: state, existing: existing, budget: background ? 2 : 12)
+    case .intervals:
+      return try await IntervalsFeed(key: value, send: send).fetch(state: state)
     case .page: return try await PageFeed.fetch(value, state: state, send: send)
     }
   }
@@ -119,6 +126,7 @@ extension Store {
       if feed != .health && !tempMode { try Vault.remove(feed) }
       var p = personal
       p.connections?.removeValue(forKey: feed.id)
+      p.rules?.removeAll { $0.route.from == feed || $0.route.to == feed }
       if save(p) {
         message = "已断开\(feed.name)，保留已同步记录。"
         lastSyncSummary = nil
@@ -128,7 +136,8 @@ extension Store {
   }
   @discardableResult
   func refresh(
-    _ feed: Feed? = nil, connecting: String? = nil, range: Int? = nil, automatic: Bool = false,
+    _ feed: Feed? = nil, connecting: String? = nil, range: Int? = nil, account: String? = nil,
+    automatic: Bool = false,
     background: Bool = false
   ) async -> Bool {
     guard !locked && !busy else { return false }
@@ -145,6 +154,7 @@ extension Store {
     var added = 0
     var updated = 0
     var failures = [String]()
+    var refreshed = Set<Feed>()
     for source in feeds {
       if Task.isCancelled { return false }
       syncing = source
@@ -164,7 +174,12 @@ extension Store {
         var value = ""
         if source != .health {
           if let connecting {
-            value = connecting.trimmingCharacters(in: .whitespacesAndNewlines)
+            if source.coros {
+              value = try await CorosFeed(feed: source, send: SyncJob.send).login(
+                account: account ?? "", password: connecting)
+            } else {
+              value = connecting.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
           } else {
             value = try Vault.access(source)
           }
@@ -173,11 +188,14 @@ extension Store {
           source, value: value, state: state, existing: personal.runs,
           authorize: connecting != nil, background: background)
         try Task.checkCancellation()
-        if source == .health && result.runs.isEmpty && connecting != nil {
+        if source == .health && result.runs.isEmpty && result.skipped > 0 && connecting != nil {
           message = "暂未读到跑步。请确认已允许读取锻炼与距离，或完成一次跑步后再连接。"
           return false
         }
         var p = personal
+        if connecting != nil {
+          p.rules?.removeAll { $0.route.from == source || $0.route.to == source }
+        }
         let report = Library.merge(result.runs, into: &p.runs)
         if report.failed > 0 && report.failed == result.runs.count { throw SyncIssue.badData }
         result.state.checked = began
@@ -205,6 +223,7 @@ extension Store {
         added += report.added
         updated += report.updated
         successes += 1
+        refreshed.insert(source)
       } catch {
         if Task.isCancelled { return false }
         let reason: String
@@ -224,7 +243,9 @@ extension Store {
       }
     }
     let summary = added + updated > 0 ? "新增 \(added) 次 · 更新 \(updated) 次" : "没有新记录"
-    let messages = (successes > 0 ? [summary] : []) + failures
+    let reports =
+      connecting == nil && !demo ? await forwardNew(refreshed, background: background) : []
+    let messages = (successes > 0 ? [summary] : []) + failures + reports
     lastSyncSummary = messages.joined(separator: "\n")
     message = lastSyncSummary
     if connecting != nil && successes > 0 { scheduleBackground() }

@@ -26,6 +26,7 @@ struct Profile: Codable {
   var checkIn: Date?
   var order = Module.allCases
   var routes = true
+  var rules: [ForwardRule]?
   var connections: [String: Connection]?
 }
 @MainActor @Observable final class Store {
@@ -40,9 +41,11 @@ struct Profile: Codable {
   var locked = false
   var tempMode = false
   var syncing: Feed?
+  var forwarding: Transfer?
   var lastAttempt: Date?
   var lastSyncSummary: String?
   var previewCenter = false
+  var previewExchange = false
   private var folder: URL {
     URL.applicationSupportDirectory.appending(path: "RunTrace", directoryHint: .isDirectory)
   }
@@ -64,6 +67,7 @@ struct Profile: Codable {
       if args.contains("-preview") {
         tempMode = true
         previewCenter = args.contains("-center")
+        previewExchange = args.contains("-exchange")
         if let i = args.firstIndex(of: "-tab"), args.indices.contains(i + 1) {
           tab = Int(args[i + 1]) ?? 0
         }

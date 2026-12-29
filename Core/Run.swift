@@ -118,9 +118,7 @@ enum Library {
           if a.source == r.source, let x = a.externalID, let y = r.externalID, x != y {
             return false
           }
-          return abs(a.start.timeIntervalSince(r.start)) <= 45
-            && abs(a.km - r.km) <= max(0.05, r.km * 0.025)
-            && abs(a.seconds - r.seconds) <= max(90, r.seconds / 10)
+          return Transfer.same(a, r)
         }
       if let i = match {
         var changed = false

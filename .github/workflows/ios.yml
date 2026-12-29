@@ -90,6 +90,9 @@ jobs:
           xcrun simctl launch --terminate-running-process "$SIM" studio.runtrace.mobile -preview -center -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
           sleep 4
           xcrun simctl io "$SIM" screenshot Preview/sync.png
+          xcrun simctl launch --terminate-running-process "$SIM" studio.runtrace.mobile -preview -center -exchange -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
+          sleep 4
+          xcrun simctl io "$SIM" screenshot Preview/exchange.png
           xcrun simctl ui "$SIM" appearance dark
           xcrun simctl launch --terminate-running-process "$SIM" studio.runtrace.mobile -preview -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
           sleep 4
@@ -107,4 +110,3 @@ jobs:
         if: "!cancelled() && steps.simulator_build.outcome == 'success'"
         run: |
           xcodebuild -project RunTrace.xcodeproj -scheme RunTrace -configuration Debug -destination "platform=iOS Simulator,arch=arm64,id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" -parallel-testing-enabled NO test-without-building
-
