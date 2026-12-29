@@ -65,6 +65,22 @@ struct SpringButton: ButtonStyle {
   }
 }
 
+private enum NightSky {
+  static let stars: [CGRect] = {
+    var result = [CGRect]()
+    for index in 0..<38 {
+      let column: Int = (index * 97) % 379
+      let square: Int = index * index
+      let seed: Int = square * 17 + index * 83 + 31
+      let row: Int = seed % 71
+      let size: CGFloat = CGFloat(index % 3) * 0.48 + 0.6
+      let frame = CGRect(x: CGFloat(column), y: CGFloat(row), width: size, height: size)
+      result.append(frame)
+    }
+    return result
+  }()
+}
+
 struct SceneArt: View {
   @Environment(\.accessibilityReduceMotion) var reduced
   @Environment(\.colorScheme) var scheme
@@ -90,14 +106,7 @@ struct SceneArt: View {
             startPoint: pt(105, 0), endPoint: pt(299, 134)))
         let sun = pt(295 + phase * 3, 51 + phase * 2)
         if night {
-          for i in 0..<38 {
-            let star = Double(i % 3) * 0.48 + 0.6
-            blob(
-              CGRect(
-                x: Double(i * 97 % 379), y: Double((i * i * 17 + i * 83 + 31) % 71), width: star,
-                height: star),
-              .white.opacity(0.72))
-          }
+          for frame in NightSky.stars { blob(frame, .white.opacity(0.72)) }
         }
         ctx.fill(
           box,
