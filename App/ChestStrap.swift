@@ -2,7 +2,9 @@ import CoreBluetooth
 import SwiftUI
 
 @MainActor @Observable
-final class ChestStrap: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
+final class ChestStrap: NSObject, @MainActor CBCentralManagerDelegate,
+  @MainActor CBPeripheralDelegate
+{
   enum Phase { case idle, scanning, connecting, live, ended }
   private let service = CBUUID(string: "180D")
   private let characteristic = CBUUID(string: "2A37")

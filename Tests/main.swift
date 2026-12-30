@@ -105,23 +105,24 @@ let activityJSON = Data(
   """.utf8)
 let garminStamp = Int(gpx[0].start.timeIntervalSince1970) - 631_065_600
 let apiFixture = fixtureFIT(sport: 1, stamp: garminStamp)
-let receive: SendRequest = { req, limit in
-  guard let url = req.url, url.host == "personal.connectapi.garmin.cn" else {
-    throw SyncIssue.badURL
-  }
-  if req.httpMethod == "POST" {
-    precondition(req.value(forHTTPHeaderField: "Authorization") == "ApiKey testValue")
-    return WireResponse(code: 200, data: Data("one.two.three".utf8))
-  }
-  precondition(req.value(forHTTPHeaderField: "Authorization") == "Bearer one.two.three")
-  if url.path.contains("activitylist-service") {
-    precondition(url.absoluteString.contains("activityType=running"))
-    return WireResponse(code: 200, data: activityJSON)
-  }
-  precondition(url.path.hasSuffix("/activity/901"))
-  return WireResponse(code: 200, data: apiFixture)
-}
-let client = GarminFeed(feed: .garminCN, key: "testValue", send: receive)
+let client = GarminFeed(
+  feed: .garminCN, key: "testValue",
+  send: { req, _ in
+    guard let url = req.url, url.host == "personal.connectapi.garmin.cn" else {
+      throw SyncIssue.badURL
+    }
+    if req.httpMethod == "POST" {
+      precondition(req.value(forHTTPHeaderField: "Authorization") == "ApiKey testValue")
+      return WireResponse(code: 200, data: Data("one.two.three".utf8))
+    }
+    precondition(req.value(forHTTPHeaderField: "Authorization") == "Bearer one.two.three")
+    if url.path.contains("activitylist-service") {
+      precondition(url.absoluteString.contains("activityType=running"))
+      return WireResponse(code: 200, data: activityJSON)
+    }
+    precondition(url.path.hasSuffix("/activity/901"))
+    return WireResponse(code: 200, data: apiFixture)
+  })
 let partial = try await client.fetch(state: Connection(), existing: [], budget: 0)
 check(
   partial.state.pending == ["901"] && !partial.runs[0].hasPath,
