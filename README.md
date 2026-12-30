@@ -23,6 +23,8 @@
 
 **适用于 iOS 26 及以上版本。** 无需注册跑迹账号，首次打开即可用截图中的示例数据体验。
 
+> **开发分支**　这里增加了[今日状态、运动心率曲线与自定义 AI](Docs/Insights.md)。下方 v0.1.0 下载仍是原有正式版，不包含这些更新。
+
 ### 下载与安装
 
 | 使用场景 | v0.1.0 正式版 |
@@ -38,7 +40,7 @@
 | --- | --- | --- | --- |
 | 高驰中国、COROS 美国 | 跑步、心率、可用轨迹 | Apple 健康、Intervals.icu | Strava |
 | 佳明中国、Garmin 国际 | 跑步、心率、可用轨迹 | Apple 健康、Intervals.icu | Strava |
-| Apple 健康 | 跑步、可用路线 | Intervals.icu | — |
+| Apple 健康 | 跑步、可用路线、按需补取心率 | Intervals.icu | — |
 | Intervals.icu | 跑步摘要 | Apple 健康 | — |
 | running_page | 活动 JSON 中的跑步和路线 | Apple 健康、Intervals.icu | — |
 
@@ -63,11 +65,23 @@
 - **今日**　看最近一次跑步的配速、时长、心率和真实轨迹。切换 7 天或 28 天，展开每日跑量。
 - **记录**　按来源筛选。一次跑步出现在两个平台时，跑迹尝试合并，后到的轨迹可以补回原记录。
 - **足迹**　叠加多次跑步，拖动时间轴回放。默认离线绘制，可切换到 Apple 地图。
-- **教练**　选今天的体感和空闲时间，查看训练建议及依据。支持中文端侧模型的设备还可以生成趋势解读。
+- **教练**　选今天的体感和空闲时间，查看训练建议及依据。在「今日状态 · AI 分析」中，按需查看睡眠、HRV 和静息心率与自己过去 28 天的对比。
+- **运动心率**　打开跑步详情查看心率曲线、平均值、峰值和同配速相似跑步的对照。缺少轨迹时可从已连接的来源补取。
+- **AI 分析**　在「模型设置」里选 Apple 端侧模型，或填入兼容 Chat Completions 的 HTTPS 地址、密钥和模型 ID。可以只复盘一趟，也可以比较最近 7 天或 28 天。
+
+佳明、Apple 健康可读取三项状态指标。高驰从训练中心读取 HRV 和静息心率，睡眠可从高驰写入 Apple 健康的记录补充。各项以实际授权和设备记录为准。[查看读取方式和模型配置 →](Docs/Insights.md)
+
+<p align="center">
+  <img src="Docs/images/insights.png" width="30%" alt="今日状态与个人基线 / Daily metrics and personal baselines">
+  <img src="Docs/images/detail.png" width="30%" alt="运动心率与轨迹 / Heart rate and route">
+  <img src="Docs/images/models.png" width="30%" alt="自定义模型 / Custom model settings">
+</p>
 
 ### 数据与开发
 
 跑步记录保存在设备上，长期凭据放在 iPhone 钥匙串。断开连接会停止相关转同步，已导入的跑步仍能查看。清空本机数据不会删除其他平台上的活动。
+
+自定义模型需要逐次预览并确认发送。默认摘要不含体感、心率、睡眠和 HRV。即使选择附带健康指标，也不发送路线、标题、具体日期或逐点心率。
 
 云端测试使用合成数据与模拟接口。高驰采用非官方训练中心接口，可能随平台调整失效。第三方真实账号、HealthKit 真机授权和后台刷新仍需实机验收。
 
@@ -85,6 +99,8 @@ RunTrace is a running journal for iPhone. Bring together runs from Garmin, COROS
 
 **Requires iOS 26 or later.** The app interface is currently in Simplified Chinese. Explore the sample runs shown above without creating a RunTrace account.
 
+> **Development branch** — [Daily metrics, workout heart rate charts and custom AI](Docs/Insights.md) are in development. The v0.1.0 downloads below do not include these changes.
+
 ### Download and install
 
 | Platform | v0.1.0 release |
@@ -100,7 +116,7 @@ RunTrace is a running journal for iPhone. Bring together runs from Garmin, COROS
 | --- | --- | --- | --- |
 | COROS China or US | Runs, heart rate and available routes | Apple Health, Intervals.icu | Strava |
 | Garmin China or Global | Runs, heart rate and available routes | Apple Health, Intervals.icu | Strava |
-| Apple Health | Runs and available routes | Intervals.icu | — |
+| Apple Health | Runs, available routes and on-demand heart rate | Intervals.icu | — |
 | Intervals.icu | Run summaries | Apple Health | — |
 | running_page | Runs and routes in the activity JSON | Apple Health, Intervals.icu | — |
 
@@ -119,11 +135,17 @@ Connections start in read-only mode. You can enable either direction of **Apple 
 - **今日 · Today** shows your latest pace, time, heart rate and route alongside your 7-day or 28-day mileage.
 - **记录 · Log** filters runs by source. RunTrace tries to merge duplicates and fill in missing routes as they arrive.
 - **足迹 · Routes** overlays runs and lets you replay them on a timeline. Routes render offline by default, with Apple Maps available on demand.
-- **教练 · Coach** adjusts a daily plan to how you feel and the time you have. Supported devices can explain training trends using an on-device model in Chinese.
+- **教练 · Coach** adjusts a daily plan to how you feel and the time you have. Open **今日状态 · AI 分析** to compare sleep, HRV and resting heart rate with your own previous 28 days.
+- **运动心率 · Heart rate** shows recorded samples, average and peak heart rate, and comparisons with runs at a similar pace and distance. Open a run to fetch missing data from a linked source.
+- **AI 分析 · AI review** covers a single workout, 7 days or 28 days. In **模型设置**, select Apple's on-device model or enter a Chat Completions-compatible HTTPS endpoint, API key and model ID.
+
+Garmin and Apple Health can provide all three daily metrics. COROS Training Hub supplies HRV and resting heart rate when available. You can optionally add sleep records shared by COROS with Apple Health. [Setup and limitations in Chinese →](Docs/Insights.md)
 
 ### Data and development
 
 RunTrace stores runs on your device and long-lived credentials in the iPhone Keychain. Disconnecting a source stops its transfer rules and keeps previously imported runs. Clearing your local history leaves activities on other services untouched.
+
+You preview and confirm each summary sent to a custom model. Perceived effort, heart rate, sleep and HRV are excluded by default. Even when you opt in, the prompt excludes GPS tracks, titles, calendar dates and raw heart rate samples.
 
 Cloud tests use synthetic data and simulated APIs. COROS uses an unofficial Training Hub interface that may change. Live account transfers, HealthKit permissions and background refresh still need testing on physical devices.
 
