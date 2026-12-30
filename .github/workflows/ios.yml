@@ -5,7 +5,7 @@ on:
       runner:
         description: macOS image for this check
         type: choice
-        options: [macos-26, macos-15]
+        options: [macos-26, macos-26-intel, macos-15]
         default: macos-26
   push:
     branches: [main, 'feature/**']
@@ -20,14 +20,15 @@ concurrency:
   cancel-in-progress: true
 jobs:
   simulator:
-    runs-on: ${{ inputs.runner == 'macos-15' && 'macos-15' || 'macos-26' }}
+    # Keep installation builds on Apple silicon. The simulator follows the host architecture.
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'macos-26' || inputs.runner == 'macos-15' && 'macos-15' || inputs.runner == 'macos-26' && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 24
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Select Xcode 26.3 on the alternate image
-        if: inputs.runner == 'macos-15'
+        if: inputs.runner == 'macos-15' && github.ref != 'refs/heads/main'
         run: echo 'DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer' >> "$GITHUB_ENV"
       - name: Check file formats, transfers, heart rate, recovery and model privacy
         run: |
@@ -53,7 +54,7 @@ jobs:
         id: simulator_build
         run: |
           set -o pipefail
-          xcodebuild -project RunTrace.xcodeproj -scheme RunTrace -configuration Debug -destination "platform=iOS Simulator,arch=arm64,id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" ONLY_ACTIVE_ARCH=YES build-for-testing -quiet
+          xcodebuild -project RunTrace.xcodeproj -scheme RunTrace -configuration Debug -destination "platform=iOS Simulator,arch=$(uname -m),id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" ONLY_ACTIVE_ARCH=YES build-for-testing -quiet
       - name: Package simulator application
         if: github.ref == 'refs/heads/main'
         run: |
@@ -134,4 +135,4 @@ jobs:
       - name: Exercise heart graphs, dashboard, models, privacy and sample isolation
         if: "!cancelled() && steps.simulator_build.outcome == 'success'"
         run: |
-          xcodebuild -project RunTrace.xcodeproj -scheme RunTrace -configuration Debug -destination "platform=iOS Simulator,arch=arm64,id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" -parallel-testing-enabled NO test-without-building
+          xcodebuild -project RunTrace.xcodeproj -scheme RunTrace -configuration Debug -destination "platform=iOS Simulator,arch=$(uname -m),id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" -parallel-testing-enabled NO test-without-building

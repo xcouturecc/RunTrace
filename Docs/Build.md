@@ -21,13 +21,13 @@
 
 ### 云端 Mac 排队时
 
-在 Run workflow 里选择开发分支。默认环境为 `macos-26`，也可选择 `macos-15` 使用 Xcode 26.3。命令行可直接指定开发分支和备用环境。
+开发分支推送时使用 `macos-26-intel`，主分支继续用 Apple 芯片的 `macos-26`。模拟器跟随云端 Mac 的处理器架构。手动检查开发分支时可在 Run workflow 里选择环境，`macos-15` 使用 Xcode 26.3。
 
 ```sh
 gh workflow run ios.yml --repo xcouturecc/RunTrace --ref feature/coach-recovery -f runner=macos-15
 ```
 
-两个环境分别排队，使用相同的合成数据与测试。选择开发分支只上传界面截图。
+各环境使用相同的合成数据与测试。选择开发分支只上传界面截图。
 
 ## Xcode 工程
 
