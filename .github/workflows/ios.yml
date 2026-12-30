@@ -1,6 +1,12 @@
 name: RunTrace iOS
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS image for this check
+        type: choice
+        options: [macos-26, macos-15]
+        default: macos-26
   push:
     branches: [main, 'feature/**']
     paths: ['App/**', 'Core/**', 'RunTrace.*', 'RunTrace.xcodeproj/**', 'Tests/**', 'UITests/**', 'Examples/**', '.github/workflows/ios.yml']
@@ -10,16 +16,19 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.ref }}${{ inputs.runner == 'macos-15' && '-xcode-26-3' || '' }}
   cancel-in-progress: true
 jobs:
   simulator:
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner == 'macos-15' && 'macos-15' || 'macos-26' }}
     timeout-minutes: 24
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Select Xcode 26.3 on the alternate image
+        if: inputs.runner == 'macos-15'
+        run: echo 'DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer' >> "$GITHUB_ENV"
       - name: Check file formats, transfers, heart rate, recovery and model privacy
         run: |
           xcodebuild -version
