@@ -47,7 +47,7 @@ struct Analysis {
     let previousText = previous.count > 0 ? "前 7 天为 \(Fmt.km(previous.km)) km。" : "前 7 天没有记录。"
     evidence = recentText + previousText
     context = days.map { $0 == 0 ? "今天已跑步" : "距上次跑步 \($0) 天" } ?? "近 8 周无记录"
-    canExplain = feeling != .sore && history.count >= 2
+    canExplain = feeling != .sore
     estimatedDistance = nilIfInsufficient(history, minutes: available)
     minutes = min(45, max(15, available))
     if feeling == .sore {

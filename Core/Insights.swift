@@ -45,7 +45,7 @@ struct Brief: Equatable, Sendable {
     runs: [Run], now: Date, window: ReviewWindow, run: Run? = nil, report: Analysis,
     feeling: Feeling, recovery: Recovery? = nil, includePulse: Bool = false
   ) {
-    guard feeling != .sore else { return nil }
+    guard report.canExplain, feeling != .sore else { return nil }
     func totals(_ rows: [Run]) -> String {
       let t = Totals(rows)
       guard t.count > 0 else { return "没有记录" }
@@ -158,20 +158,24 @@ struct ModelConfig: Codable, Equatable, Sendable {
   func base() throws -> URL {
     var value = address.trimmingCharacters(in: .whitespacesAndNewlines)
     while value.hasSuffix("/") { value.removeLast() }
-    if value.hasSuffix("/chat/completions") { value.removeLast("/chat/completions".count) }
+    let fullPath = value.hasSuffix("/chat/completions")
+    if fullPath { value.removeLast("/chat/completions".count) }
     guard value.count <= 1800, !value.contains("\\"), !value.contains(where: { $0.isWhitespace }),
       var parts = URLComponents(string: value), parts.scheme?.lowercased() == "https",
       let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil,
       parts.query == nil, parts.fragment == nil,
       !parts.path.components(separatedBy: "/").contains("..")
     else { throw ModelError.url }
-    if parts.path.isEmpty { parts.path = "/v1" }
+    if parts.path.isEmpty { parts.path = fullPath ? "/" : "/v1" }
     guard let url = parts.url else { throw ModelError.url }
     return url
   }
   func checked(needsName: Bool = true) throws -> ModelConfig {
     var result = self
-    result.address = try base().absoluteString
+    let url = try base()
+    result.address =
+      url.path == "/"
+      ? url.appendingPathComponent("chat/completions").absoluteString : url.absoluteString
     result.model = model.trimmingCharacters(in: .whitespacesAndNewlines)
     if needsName
       && (result.model.isEmpty || result.model.count > 250
@@ -189,7 +193,7 @@ struct ModelConfig: Codable, Equatable, Sendable {
 struct ModelClient: Sendable {
   let config: ModelConfig
   let send: SendRequest
-  private func perform(prompt: String?) async throws -> Data {
+  private func perform(prompt: String?, testing: Bool = false) async throws -> Data {
     let c = try config.checked(needsName: prompt != nil)
     let path = prompt == nil ? "models" : "chat/completions"
     var request = URLRequest(url: try c.base().appendingPathComponent(path), timeoutInterval: 60)
@@ -199,7 +203,8 @@ struct ModelClient: Sendable {
       request.httpMethod = "POST"
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
       let messages = [
-        ["role": "system", "content": Brief.instructions], ["role": "user", "content": prompt],
+        ["role": "system", "content": testing ? "只回复 OK。" : Brief.instructions],
+        ["role": "user", "content": prompt],
       ]
       request.httpBody = try JSONSerialization.data(withJSONObject: [
         "model": c.model, "messages": messages, "stream": false,
@@ -238,7 +243,10 @@ struct ModelClient: Sendable {
     return Array(ids.sorted().prefix(1000))
   }
   func explain(_ prompt: String) async throws -> String {
-    let data = try await perform(prompt: prompt)
+    try await reply(prompt: prompt, testing: false)
+  }
+  private func reply(prompt: String, testing: Bool) async throws -> String {
+    let data = try await perform(prompt: prompt, testing: testing)
     guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
       let choices = obj["choices"] as? [[String: Any]],
       let message = choices.first?["message"] as? [String: Any]
@@ -251,5 +259,5 @@ struct ModelClient: Sendable {
     guard !cleaned.isEmpty else { throw ModelError.shape }
     return String(cleaned.prefix(6000))
   }
-  func test() async throws { _ = try await explain("这是连接测试，没有运动或健康数据。只回复 OK。") }
+  func test() async throws { _ = try await reply(prompt: "这是连接测试，只回复 OK。", testing: true) }
 }

@@ -332,28 +332,36 @@ enum TrackQueue {
       }
       attempted += 1
       do {
+        let identity = feed.name + ":" + id
+        guard
+          var activity = indexes[id].map({ output[$0] })
+            ?? existing.first(where: { $0.identities.contains(identity) })
+        else { continue }
         let bytes = try await download(id)
         let raw = try FITArchive.unpack(bytes)
-        guard let track = try FIT.read(raw).first(where: { $0.hasPath }) else {
+        guard let track = try FIT.read(raw).first(where: { Transfer.same($0, activity) }) else {
           throw SyncIssue.invalidArchive
         }
-        let identity = feed.name + ":" + id
-        if let i = indexes[id] {
-          output[i].segments = track.segments
-          output[i].routeSource = feed.name
-          output[i].pulseSeries = track.pulseSeries
-          output[i].pulse = output[i].pulse ?? track.pulse
-          output[i].simplify()
-        } else if var old = existing.first(where: { $0.identities.contains(identity) }) {
-          old.segments = track.segments
-          old.routeSource = feed.name
-          if let samples = track.pulseSeries {
-            old.pulseSeries = samples
-            old.pulseSource = feed.name
-          }
-          old.simplify()
-          output.append(old)
+        if track.hasPath {
+          activity.segments = track.segments
+          activity.routeSource = feed.name
         }
+        if let samples = track.pulseSeries, samples.count > (activity.pulseSeries?.count ?? 0) {
+          activity.pulseSeries = samples
+          activity.pulseSource = feed.name
+        }
+        if activity.pulse == nil, let rate = track.pulse {
+          activity.pulse = rate
+          activity.averagePulseSource = feed.name
+        }
+        activity.simplify()
+        if let i = indexes[id] {
+          output[i] = activity
+        } else {
+          output.append(activity)
+        }
+        // Heart rate can be present before the GPS track is uploaded.
+        guard track.hasPath else { throw SyncIssue.missingFile }
         next.routeFailures.removeValue(forKey: id)
       } catch SyncIssue.throttled {
         deferred.append(id)

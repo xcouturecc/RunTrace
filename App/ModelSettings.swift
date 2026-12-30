@@ -4,6 +4,7 @@ struct ModelSettings: View {
   @Environment(Store.self) private var store
   @Environment(\.dismiss) private var dismiss
   @State private var draft = ModelConfig()
+  @State private var initialized = false
   @State private var options = [String]()
   @State private var status = ""
   @State private var testing = false
@@ -92,7 +93,15 @@ struct ModelSettings: View {
         .confirmationDialog("将清除本机的模型配置并切回端侧模型。", isPresented: $remove, titleVisibility: .visible) {
           Button("确认移除", role: .destructive) { save(ModelConfig()) }
         }
-        .onAppear { draft = store.coachModel }
+        .onAppear {
+          guard !initialized else { return }
+          initialized = true
+          draft = store.coachModel
+          if store.tempMode && store.previewSettings {
+            draft.remote = true
+            draft.changeAddress(ModelConfig.deepSeek)
+          }
+        }
         .onChange(of: draft) { status = "" }
         .onDisappear { task?.cancel() }
     }

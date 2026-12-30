@@ -14,15 +14,12 @@ concurrency:
   cancel-in-progress: true
 jobs:
   simulator:
-    runs-on: ${{ startsWith(github.ref, 'refs/heads/feature/') && 'macos-15' || 'macos-26' }}
+    runs-on: macos-26
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Select Xcode 26.3 for development checks
-        if: startsWith(github.ref, 'refs/heads/feature/')
-        run: echo 'DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer' >> "$GITHUB_ENV"
       - name: Check file formats, transfers, heart rate, recovery and model privacy
         run: |
           xcodebuild -version
@@ -47,7 +44,6 @@ jobs:
         id: simulator_build
         run: |
           set -o pipefail
-          xcrun simctl boot "$SIM" || xcrun simctl bootstatus "$SIM"
           xcodebuild -project RunTrace.xcodeproj -scheme RunTrace -configuration Debug -destination "platform=iOS Simulator,arch=arm64,id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" ONLY_ACTIVE_ARCH=YES build-for-testing -quiet
       - name: Package simulator application
         if: github.ref == 'refs/heads/main'
@@ -124,7 +120,7 @@ jobs:
           name: RunTrace-Previews
           path: Preview/*.png
           retention-days: 7
-      - name: Exercise dashboard, check-ins and sample isolation
+      - name: Exercise dashboard, models, privacy and sample isolation
         if: "!cancelled() && steps.simulator_build.outcome == 'success'"
         run: |
           xcodebuild -project RunTrace.xcodeproj -scheme RunTrace -configuration Debug -destination "platform=iOS Simulator,arch=arm64,id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" -parallel-testing-enabled NO test-without-building

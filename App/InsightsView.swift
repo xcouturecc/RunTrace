@@ -1,5 +1,11 @@
 import SwiftUI
 
+private struct ModelPreview: Identifiable {
+  let id = UUID()
+  let brief: Brief
+  let model: ModelConfig
+}
+
 struct InsightsView: View {
   @Environment(Store.self) var store
   @Environment(\.dismiss) var dismiss
@@ -7,7 +13,7 @@ struct InsightsView: View {
   @State private var settings = false
   @State private var window = ReviewWindow.week
   @State private var shareMetrics = false
-  @State private var consent: Brief?
+  @State private var consent: ModelPreview?
   @State private var analyzing = false
   @State private var response = ""
   @State private var issue: String?
@@ -56,7 +62,7 @@ struct InsightsView: View {
             if model.remote {
               Toggle(target == .run ? "附带平均和峰值运动心率" : "附带体感、今日指标与运动心率摘要", isOn: $shareMetrics).font(
                 .subheadline
-              ).disabled(analyzing)
+              ).disabled(analyzing).accessibilityIdentifier("shareVitals")
               Text("仅在你逐次确认后发送。不会附带路线、标题、具体日期或逐条心率。自定义服务可能收费。").font(.caption).foregroundStyle(
                 Color.sub)
             }
@@ -79,10 +85,15 @@ struct InsightsView: View {
                 .buttonStyle(.glassProminent).foregroundStyle(Color.onLeaf)
               } else {
                 Button {
-                  if model.remote { consent = brief } else { generate(brief) }
+                  if model.remote {
+                    consent = ModelPreview(brief: brief, model: model)
+                  } else {
+                    generate(brief)
+                  }
                 } label: {
                   Text(model.remote ? "预览并分析" : "在本机分析").frame(maxWidth: .infinity, minHeight: 36)
                 }.buttonStyle(.glassProminent).foregroundStyle(Color.onLeaf)
+                  .accessibilityIdentifier("analyzeSummary")
               }
               if let issue { Text(issue).font(.footnote).foregroundStyle(Color.sub) }
               if !response.isEmpty {
@@ -107,31 +118,32 @@ struct InsightsView: View {
         .navigationTitle(run == nil ? "状态与分析" : "跑步复盘").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         .sheet(isPresented: $settings) { ModelSettings() }
-        .sheet(isPresented: Binding(get: { consent != nil }, set: { if !$0 { consent = nil } })) {
-          if let snapshot = consent {
-            NavigationStack {
-              Form {
-                Section("发送至") {
-                  Text(model.address).font(.footnote).textSelection(.enabled)
-                  Text(model.model)
-                }
-                Section(store.demo ? "示例摘要" : "本次要发送的摘要") {
-                  Text(snapshot.text).font(.subheadline).lineSpacing(4)
-                }
-                Section {
-                  Text("下方操作会将以上信息和固定分析指令发送至所选第三方服务，数据处理遵循服务方政策。").font(.footnote)
-                  Button("确认发送并分析") {
-                    guard snapshot == brief else {
-                      consent = nil
-                      return
-                    }
+        .sheet(item: $consent) { preview in
+          let snapshot = preview.brief
+          let changed = preview.model != model || snapshot != brief
+          NavigationStack {
+            Form {
+              Section("发送至") {
+                Text(preview.model.address).font(.footnote).textSelection(.enabled)
+                Text(preview.model.model)
+              }
+              Section(store.demo ? "示例摘要" : "本次要发送的摘要") {
+                Text(snapshot.text).font(.subheadline).lineSpacing(4)
+                  .accessibilityIdentifier("outgoingSummary")
+              }
+              Section {
+                Text("下方操作会将以上信息和固定分析指令发送至所选第三方服务，数据处理遵循服务方政策。").font(.footnote)
+                Button("确认发送并分析") {
+                  guard !changed else {
                     consent = nil
-                    generate(snapshot)
-                  }.disabled(snapshot != brief)
-                }
-              }.navigationTitle("确认发送内容").navigationBarTitleDisplayMode(.inline)
-                .toolbar { Button("取消") { consent = nil } }
-            }
+                    return
+                  }
+                  consent = nil
+                  generate(snapshot)
+                }.disabled(changed)
+              }
+            }.navigationTitle("确认发送内容").navigationBarTitleDisplayMode(.inline)
+              .toolbar { Button("取消") { consent = nil } }
           }
         }
         .onAppear { if store.previewSettings { settings = true } }

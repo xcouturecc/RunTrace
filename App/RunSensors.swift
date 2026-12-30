@@ -6,6 +6,12 @@ struct RunSensors: View {
   @State private var note: String?
   @State private var loading = false
   @State private var analyze = false
+  private var sensorSource: String {
+    if store.demo { return "示例数据" }
+    let average = run.averagePulseSource ?? run.source
+    let curve = run.pulseSource ?? run.source
+    return average == curve ? curve : "平均来自" + average + "，曲线来自" + curve
+  }
   var routeDescription: String {
     if store.demo { return "示例路线 · 合成数据" }
     guard run.hasPath else {
@@ -44,8 +50,7 @@ struct RunSensors: View {
           ])
           PulsePlot(data: signal).frame(height: 94)
           Text(
-            (store.demo ? "示例数据" : (run.pulseSource ?? run.source))
-              + " · \(signal.count) 个有效采样，横轴按采样顺序。平均值优先采用活动摘要。"
+            sensorSource + " · \(signal.count) 个有效采样。按采样顺序绘制，轻点或滑动查看心率。"
           )
           .font(.caption).foregroundStyle(Color.sub)
         } else if let rate = run.pulse {
@@ -89,30 +94,81 @@ struct RunSensors: View {
 
 struct PulsePlot: View {
   let data: PulseSeries
+  @State private var selected: Int?
   var body: some View {
-    Canvas { ctx, size in
-      let span = Double(max(data.maxBPM - data.minBPM, 8))
-      var line = Path()
-      for (i, b) in data.plot.enumerated() {
-        let x = Double(i) * size.width / Double(max(1, data.plot.count - 1))
-        let y = 6 + (size.height - 12) * (1 - Double(b - data.minBPM) / span)
-        if i == 0 {
-          line.move(to: CGPoint(x: x, y: y))
-        } else {
-          line.addLine(to: CGPoint(x: x, y: y))
+    GeometryReader { frame in
+      Canvas { ctx, size in draw(&ctx, size) }
+        .contentShape(Rectangle())
+        .onTapGesture { point in select(point.x, width: frame.size.width) }
+        .simultaneousGesture(
+          DragGesture(minimumDistance: 8).onChanged { change in
+            if abs(change.translation.width) > abs(change.translation.height) {
+              select(change.location.x, width: frame.size.width)
+            }
+          }
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("运动心率曲线，按采样顺序")
+        .accessibilityValue(reading)
+        .accessibilityAdjustableAction { direction in
+          guard !data.plot.isEmpty else { return }
+          let next = (selected ?? 0) + (direction == .increment ? 1 : -1)
+          selected = min(max(0, next), data.plot.count - 1)
         }
+        .onChange(of: data.plot) { selected = nil }
+    }
+  }
+  private func draw(_ ctx: inout GraphicsContext, _ size: CGSize) {
+    let span = CGFloat(max(data.maxBPM - data.minBPM, 8))
+    var line = Path()
+    for (i, b) in data.plot.enumerated() {
+      let x: CGFloat = CGFloat(i) * size.width / CGFloat(max(1, data.plot.count - 1))
+      let y: CGFloat = 6 + (size.height - 12) * (1 - CGFloat(b - data.minBPM) / span)
+      if i == 0 {
+        line.move(to: CGPoint(x: x, y: y))
+      } else {
+        line.addLine(to: CGPoint(x: x, y: y))
       }
-      var area = line
-      area.addLine(to: CGPoint(x: size.width, y: size.height))
-      area.addLine(to: CGPoint(x: 0, y: size.height))
-      area.closeSubpath()
-      let color = Color.tone(0xD3455B, 0xFF8797)
-      ctx.fill(
-        area,
-        with: .linearGradient(
-          .init(colors: [color.opacity(0.28), color.opacity(0.01)]), startPoint: .zero,
-          endPoint: CGPoint(x: 0, y: size.height)))
-      ctx.stroke(line, with: .color(color), style: .init(lineWidth: 2, lineJoin: .round))
-    }.accessibilityHidden(true)
+    }
+    var area = line
+    area.addLine(to: CGPoint(x: size.width, y: size.height))
+    area.addLine(to: CGPoint(x: 0, y: size.height))
+    area.closeSubpath()
+    let color = Color.tone(0xD3455B, 0xFF8797)
+    ctx.fill(
+      area,
+      with: .linearGradient(
+        .init(colors: [color.opacity(0.28), color.opacity(0.01)]), startPoint: .zero,
+        endPoint: CGPoint(x: 0, y: size.height)))
+    ctx.stroke(line, with: .color(color), style: .init(lineWidth: 2, lineJoin: .round))
+    if let selected, data.plot.indices.contains(selected) {
+      let rate = data.plot[selected]
+      let x: CGFloat = CGFloat(selected) * size.width / CGFloat(max(1, data.plot.count - 1))
+      let y: CGFloat = 6 + (size.height - 12) * (1 - CGFloat(rate - data.minBPM) / span)
+      var marker = Path()
+      marker.move(to: CGPoint(x: x, y: 0))
+      marker.addLine(to: CGPoint(x: x, y: size.height))
+      ctx.stroke(marker, with: .color(color.opacity(0.5)), lineWidth: 1)
+      let dot = Path(ellipseIn: CGRect(x: x - 4, y: y - 4, width: 8, height: 8))
+      ctx.fill(dot, with: .color(color))
+      ctx.stroke(dot, with: .color(.white), lineWidth: 1.4)
+      let label: Text = Text("\(rate) 次/分").font(.caption.bold()).foregroundColor(.white)
+      let cx = min(max(x, 37), size.width - 37)
+      let cy: CGFloat = y < size.height / 2 ? size.height - 13 : 13
+      let box = CGRect(x: cx - 36, y: cy - 12, width: 72, height: 24)
+      ctx.fill(Path(roundedRect: box, cornerRadius: 12), with: .color(Color(rgb: 0x8B233D)))
+      ctx.draw(label, at: CGPoint(x: cx, y: cy))
+    }
+  }
+  private var reading: String {
+    guard let selected, data.plot.indices.contains(selected) else {
+      return "\(data.minBPM) 至 \(data.maxBPM) 次/分"
+    }
+    return "图上第 \(selected + 1) 点，\(data.plot[selected]) 次/分"
+  }
+  private func select(_ x: CGFloat, width: CGFloat) {
+    guard width > 0, !data.plot.isEmpty else { return }
+    let fraction = min(max(0, x / width), 1)
+    selected = Int((fraction * CGFloat(data.plot.count - 1)).rounded())
   }
 }

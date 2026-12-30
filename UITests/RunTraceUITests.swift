@@ -23,7 +23,34 @@ final class RunTraceUITests: XCTestCase {
     XCTAssertFalse(test.isEnabled)
     app.buttons["DeepSeek"].tap()
     XCTAssertFalse(test.isEnabled)
-    XCTAssertTrue(app.textFields["modelID"].exists)
+    let name = app.textFields["modelID"]
+    XCTAssertTrue(name.exists)
+    name.tap()
+    name.typeText("123")
+    let save = app.buttons["保存"]
+    XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 4))
+    save.tap()
+    let share = app.switches["shareVitals"].firstMatch
+    XCTAssertTrue(share.waitForExistence(timeout: 5))
+    let review = app.buttons["analyzeSummary"]
+    if !review.isHittable { app.swipeUp() }
+    review.tap()
+    let outgoing = app.staticTexts["outgoingSummary"]
+    XCTAssertTrue(outgoing.waitForExistence(timeout: 6))
+    XCTAssertTrue(outgoing.label.contains("平均配速"))
+    XCTAssertFalse(outgoing.label.contains("心率"))
+    XCTAssertFalse(outgoing.label.contains("体感"))
+    XCTAssertFalse(outgoing.label.contains("睡眠"))
+    app.buttons["取消"].firstMatch.tap()
+    XCTAssertTrue(share.waitForExistence(timeout: 5))
+    if !share.isHittable { app.swipeUp() }
+    share.tap()
+    review.tap()
+    XCTAssertTrue(outgoing.waitForExistence(timeout: 6))
+    XCTAssertTrue(outgoing.label.contains("静息心率"))
+    XCTAssertTrue(outgoing.label.contains("睡眠"))
+    XCTAssertTrue(outgoing.label.contains("HRV"))
+    app.buttons["取消"].firstMatch.tap()
   }
 
   @MainActor func testDashboardAndFeedback() throws {

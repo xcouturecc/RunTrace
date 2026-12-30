@@ -28,15 +28,20 @@ check(
 check(RunFile.polyline("~~").isEmpty, "malformed polyline")
 
 func littleEndian(_ n: Int) -> [UInt8] { (0..<4).map { UInt8(truncatingIfNeeded: n >> (8 * $0)) } }
-func fixtureFIT(sport: UInt8) -> Data {
+func fixtureFIT(
+  sport: UInt8, stamp: Int = 1_000_000_000, seconds: Int = 1545,
+  meters: Int = 5050, hasGPS: Bool = true
+) -> Data {
   var contents: [UInt8] = [64, 0, 0, 20, 0, 3, 0, 4, 0x85, 1, 4, 0x85, 3, 1, 2]
   for n in 0...1 {
-    contents += [0] + littleEndian(13_000_000 + n * 1000) + littleEndian(1_200_000_000 + n * 12000)
+    contents +=
+      [0] + littleEndian(hasGPS ? 13_000_000 + n * 1000 : 0x7fff_ffff)
+      + littleEndian(1_200_000_000 + n * 12000)
     contents.append(UInt8(150 + n * 16))
   }
   contents += [65, 0, 0, 18, 0, 5, 2, 4, 0x86, 5, 1, 0, 8, 4, 0x86, 9, 4, 0x86, 16, 1, 2]
-  contents += [1] + littleEndian(1_000_000_000) + [sport]
-  contents += littleEndian(1_545_000) + littleEndian(505_000) + [158]
+  contents += [1] + littleEndian(stamp) + [sport]
+  contents += littleEndian(seconds * 1000) + littleEndian(meters * 100) + [158]
   var file: [UInt8] = [12, 16, 0, 0] + littleEndian(contents.count) + Array(".FIT".utf8) + contents
   let sum = FIT.crc(file)
   file += [UInt8(sum & 255), UInt8(sum >> 8)]
@@ -98,7 +103,8 @@ let activityJSON = Data(
   """
   [{"activityId":901,"ownerId":22,"activityName":"River","activityType":{"typeKey":"running"},"startTimeGMT":"2025-02-08 01:00:00","distance":5050.0,"duration":1545.2,"averageHR":142.2,"hasPolyline":true}]
   """.utf8)
-let apiFixture = fixtureFIT(sport: 1)
+let garminStamp = Int(gpx[0].start.timeIntervalSince1970) - 631_065_600
+let apiFixture = fixtureFIT(sport: 1, stamp: garminStamp)
 let receive: SendRequest = { req, limit in
   guard let url = req.url, url.host == "personal.connectapi.garmin.cn" else {
     throw SyncIssue.badURL
@@ -120,6 +126,20 @@ let partial = try await client.fetch(state: Connection(), existing: [], budget: 
 check(
   partial.state.pending == ["901"] && !partial.runs[0].hasPath,
   "limited route budget leaves a retryable ID")
+let mismatch = try await TrackQueue.complete(
+  feed: .garminCN, state: partial.state, records: partial.runs, existing: [], missing: [],
+  budget: 1, skipped: 0
+) { _ in fixtureFIT(sport: 1) }
+check(
+  !mismatch.runs[0].hasPath && mismatch.runs[0].pulseSeries == nil
+    && mismatch.state.pending == ["901"], "reject GPS and pulse from an unrelated FIT")
+let pulseFirst = try await TrackQueue.complete(
+  feed: .garminCN, state: partial.state, records: partial.runs, existing: [], missing: [],
+  budget: 1, skipped: 0
+) { _ in fixtureFIT(sport: 1, stamp: garminStamp, hasGPS: false) }
+check(
+  !pulseFirst.runs[0].hasPath && pulseFirst.runs[0].pulseSeries?.maxBPM == 166
+    && pulseFirst.state.pending == ["901"], "retain heart rate while waiting for delayed GPS")
 let firstBatch = try await client.fetch(state: partial.state, existing: partial.runs)
 check(
   firstBatch.state.pending.isEmpty && firstBatch.runs[0].hasPath, "pending FIT route downloaded")
@@ -201,6 +221,7 @@ let zipped = try Data(contentsOf: fixtureDirectory.appendingPathComponent("test.
 let unwrapped = try FITArchive.unpack(zipped)
 check(unwrapped == apiFixture, "extract original FIT from ZIP")
 
+let corosFIT = fixtureFIT(sport: 1, stamp: 1_700_000_000 - 631_065_600, seconds: 2910, meters: 8100)
 let coros = CorosFeed(
   feed: .corosCN,
   send: { req, _ in
@@ -209,7 +230,7 @@ let coros = CorosFeed(
       precondition(
         req.value(forHTTPHeaderField: "accessToken") == nil
           && req.value(forHTTPHeaderField: "Cookie") == nil)
-      return WireResponse(code: 200, data: apiFixture)
+      return WireResponse(code: 200, data: corosFIT)
     }
     precondition(url.host == "teamcnapi.coros.com")
     switch url.path {
@@ -402,6 +423,24 @@ let result = try await vitalsClient.healthMetrics(date: time)
 check(
   result.trend(.sleep).today == 7 && result.trend(.hrv).today == 58
     && result.trend(.resting).today == 53, "Garmin sleep HRV resting pulse")
+let missingSleep = GarminFeed(
+  feed: .garminGlobal, key: "fake",
+  send: { req, _ in
+    if req.httpMethod == "POST" {
+      return WireResponse(code: 200, data: Data("test.test.test".utf8))
+    }
+    if req.url!.path.contains("sleep-service") {
+      return WireResponse(code: 403, data: Data())
+    }
+    let body =
+      "[{\"calendarDate\":\"\(metricsDay)\",\"restingHeartRate\":\"48\",\"lastNightAvg\":-1}]"
+    return WireResponse(code: 200, data: Data(body.utf8))
+  })
+let partialHealth = try await missingSleep.healthMetrics(date: time)
+check(
+  partialHealth.trend(.sleep).today == nil && partialHealth.trend(.hrv).today == nil
+    && partialHealth.trend(.resting).today == 48 && !partialHealth.notes.isEmpty,
+  "missing sleep permission or invalid HRV does not hide a valid resting heart rate")
 let evo = CorosFeed(
   feed: .corosCN,
   send: { req, _ in
@@ -414,6 +453,23 @@ let daily = try await evo.healthMetrics(value: session, date: time)
 check(
   daily.trend(.hrv).today == 56 && daily.trend(.resting).today == 51
     && daily.trend(.sleep).today == nil, "COROS time in bed is not sleep")
+var augmented = daily
+var nightly = Recovery(.health, date: time)
+nightly.add(.sleep, 6.5, dayKey: Recovery.key(time))
+nightly.add(.hrv, 90, dayKey: Recovery.key(time))
+augmented.samplesFromHealth(nightly)
+check(
+  augmented.trend(.hrv).today == 56 && augmented.trend(.sleep).today == 6.5,
+  "supplement COROS sleep without mixing SDNN into the nightly HRV trend")
+let noRuns = Analysis(runs: [], feeling: .normal, available: 25, now: time)
+check(
+  Brief(
+    runs: [], now: time, window: .week, report: noRuns, feeling: .normal, recovery: daily,
+    includePulse: false) == nil
+    && Brief(
+      runs: [], now: time, window: .week, report: noRuns, feeling: .normal, recovery: daily,
+      includePulse: true)?.text.contains("夜间 HRV") == true,
+  "health-only analysis requires opt-in when there is no running history")
 var custom = ModelConfig(
   remote: true, address: "https://models.example.org/v1/chat/completions", model: "mock",
   key: "test-key")
@@ -446,6 +502,18 @@ for invalidBase in [
   let url = try? ModelConfig(address: invalidBase).base()
   check(url == nil, "reject unsafe model address")
 }
+let rootEndpoint = try ModelConfig(
+  remote: true, address: "https://example.org/chat/completions",
+  model: "test"
+).checked()
+let preserved = try rootEndpoint.checked().base().appendingPathComponent("chat/completions")
+check(
+  preserved.absoluteString == "https://example.org/chat/completions",
+  "preserve an explicit chat endpoint with no version prefix")
+let single = Analysis(runs: [gpx[0]], feeling: .normal, available: 20)
+check(
+  Brief(runs: [gpx[0]], now: time, window: .run, report: single, feeling: .normal) != nil,
+  "review is available after a single recorded run")
 let sampleRuns = Sample.runs(now: time)
 let mockReport = Analysis(runs: sampleRuns, feeling: .normal, available: 25, now: time)
 let plain = Brief(runs: sampleRuns, now: time, window: .week, report: mockReport, feeling: .normal)!
