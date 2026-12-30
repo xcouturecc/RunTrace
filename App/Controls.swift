@@ -50,6 +50,7 @@ struct Coach: View {
   @Environment(Store.self) var store
   @Environment(\.accessibilityReduceMotion) var reduced
   @State private var metrics = false
+  @State private var heart = false
   @State private var copiedAt: Date?
   private var copied: Bool { copiedAt != nil }
   var body: some View {
@@ -79,6 +80,18 @@ struct Coach: View {
             }.padding(.horizontal, 16).padding(.vertical, 12).foregroundStyle(Color.leaf)
               .background(Color.pale, in: .rect(cornerRadius: 20))
           }.buttonStyle(SpringButton()).accessibilityIdentifier("insights")
+          Button {
+            heart = true
+          } label: {
+            HStack(spacing: 10) {
+              Image(systemName: "heart.fill").font(.title3).foregroundStyle(
+                Color.tone(0xBC3E50, 0xFF8999))
+              Text("全天心率 · 睡眠 · 心率带").font(.subheadline.bold())
+              Spacer()
+              Image(systemName: "chevron.right").font(.footnote.bold())
+            }.padding(.horizontal, 16).padding(.vertical, 14).foregroundStyle(Color.ink)
+              .background(Color.tone(0xFBE9EB, 0x3B2129), in: .rect(cornerRadius: 18))
+          }.buttonStyle(SpringButton()).accessibilityIdentifier("heartCenter")
           VStack(alignment: .leading, spacing: 13) {
             HStack {
               Text("今天感觉怎么样？").font(.headline)
@@ -166,7 +179,10 @@ struct Coach: View {
           .animation(reduced ? nil : .snappy, value: copied)
       }.background(Color.paper).toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $metrics) { InsightsView() }
-        .onAppear { if store.showInsights { metrics = true } }
+        .sheet(isPresented: $heart) { HeartCenter() }
+        .onAppear {
+          if store.showInsights { metrics = true } else if store.previewHeart { heart = true }
+        }
         .onChange(of: report.summary + report.evidence + String(store.demo)) { copiedAt = nil }
         .onDisappear { copiedAt = nil }
     }

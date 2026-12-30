@@ -27,6 +27,8 @@ import UIKit
       }
       .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
         store.now = .now
+        store.heartFacts = nil
+        store.recovery = nil
       }
       .alert(
         "本机数据",

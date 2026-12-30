@@ -27,7 +27,8 @@ struct InsightsView: View {
     let include = !model.remote || shareMetrics
     return Brief(
       runs: store.runs, now: store.now, window: target, run: run, report: store.analysis,
-      feeling: store.feeling, recovery: include ? recovery : nil, includePulse: include)
+      feeling: store.feeling, recovery: include ? recovery : nil, includePulse: include,
+      dayHeart: store.demo ? nil : store.heartFacts)
   }
   var body: some View {
     NavigationStack {
@@ -60,9 +61,10 @@ struct InsightsView: View {
                 .foregroundStyle(Color.sub)
             }
             if model.remote {
-              Toggle(target == .run ? "附带平均和峰值运动心率" : "附带体感、今日指标与运动心率摘要", isOn: $shareMetrics).font(
-                .subheadline
-              ).disabled(analyzing).accessibilityIdentifier("shareVitals")
+              Toggle(target == .run ? "附带心率、漂移与跑后恢复摘要" : "附带体感、今日指标及全天与运动心率摘要", isOn: $shareMetrics)
+                .font(
+                  .subheadline
+                ).disabled(analyzing).accessibilityIdentifier("shareVitals")
               Text("仅在你逐次确认后发送。不会附带路线、标题、具体日期或逐条心率。自定义服务可能收费。").font(.caption).foregroundStyle(
                 Color.sub)
             }

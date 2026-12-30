@@ -18,10 +18,17 @@ struct PulseSeries: Codable, Sendable {
   var minBPM: Int
   var maxBPM: Int
   var plot: [Int]
-  init?(_ values: [Int]) {
+  var histogram: [Int: Int]?
+  var drift: HeartDrift?
+  var ended: Date?
+  var postRun: PostRun?
+  init?(_ values: [Int], motion: [PaceBeat] = [], end: Date? = nil) {
     let data = values.filter { (25...250).contains($0) }
     guard let low = data.min(), let high = data.max() else { return nil }
     count = data.count
+    histogram = data.reduce(into: [Int: Int]()) { $0[$1, default: 0] += 1 }
+    drift = HeartDrift(motion)
+    ended = end
     average = Int((Double(data.reduce(0, +)) / Double(data.count)).rounded())
     minBPM = low
     maxBPM = high
@@ -183,7 +190,11 @@ enum Library {
           list[i].routeSource = r.routeSource ?? r.source
           changed = true
         }
-        if let samples = r.pulseSeries, (list[i].pulseSeries?.count ?? 0) < samples.count {
+        if let samples = r.pulseSeries,
+          (list[i].pulseSeries?.count ?? 0) < samples.count
+            || (list[i].pulseSeries?.count == samples.count && list[i].pulseSeries?.histogram == nil
+              && samples.histogram != nil)
+        {
           list[i].pulseSeries = samples
           list[i].pulseSource = r.pulseSource ?? r.source
           changed = true
@@ -248,11 +259,20 @@ enum Sample {
         let offset = 9.0 * sin(t * 0.18) + 3.0 * cos(t * 0.53)
         readings.append(bpm + Int(offset) - max(0, 25 - sample * 2))
       }
+      let elapsed = Int(km * Double(348 + i * 7 % 38))
+      var motion = [PaceBeat]()
+      for (j, hr) in readings.enumerated() {
+        let progress = Double(j) / Double(readings.count - 1)
+        motion.append(
+          PaceBeat(
+            time: now.addingTimeInterval(Double(elapsed) * progress), meters: km * 1000 * progress,
+            bpm: hr))
+      }
       return Run(
         title: titles[i % 3], start: day(-d, from: now).addingTimeInterval(Double(22500 + i * 107)),
-        km: km, seconds: Int(km * Double(348 + i * 7 % 38)),
+        km: km, seconds: elapsed,
         source: ["Apple 健康", "FIT", "GPX"][i % 3],
-        segments: [points], pulse: bpm, pulseSeries: PulseSeries(readings))
+        segments: [points], pulse: bpm, pulseSeries: PulseSeries(readings, motion: motion))
     }
   }
 }

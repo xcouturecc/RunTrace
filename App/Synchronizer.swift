@@ -92,6 +92,9 @@ extension Store {
   }
   func resume() async {
     now = .now
+    if let info = heartFacts, !Calendar.current.isDate(info.date, inSameDayAs: now) {
+      heartFacts = nil
+    }
     if let data = recovery, !Calendar.current.isDate(data.date, inSameDayAs: now) { recovery = nil }
     guard !tempMode, UIApplication.shared.isProtectedDataAvailable else { return }
     loadModel()
@@ -133,6 +136,7 @@ extension Store {
       p.connections?.removeValue(forKey: feed.id)
       p.rules?.removeAll { $0.route.from == feed || $0.route.to == feed }
       if save(p) {
+        heartFacts = nil
         if recovery?.source == feed { recovery = nil }
         message = "已断开\(feed.name)，保留已同步记录。"
         lastSyncSummary = nil
@@ -225,6 +229,7 @@ extension Store {
         } else if !save(p) {
           return false
         }
+        if connecting != nil { heartFacts = nil }
         if connecting != nil && recovery?.source == source { recovery = nil }
         if !background { demo = false }
         added += report.added

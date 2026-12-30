@@ -43,7 +43,8 @@ struct Brief: Equatable, Sendable {
 
   init?(
     runs: [Run], now: Date, window: ReviewWindow, run: Run? = nil, report: Analysis,
-    feeling: Feeling, recovery: Recovery? = nil, includePulse: Bool = false
+    feeling: Feeling, recovery: Recovery? = nil, includePulse: Bool = false,
+    dayHeart: (date: Date, text: String)? = nil
   ) {
     guard report.canExplain, feeling != .sore else { return nil }
     func totals(_ rows: [Run]) -> String {
@@ -72,7 +73,13 @@ struct Brief: Equatable, Sendable {
           Calendar.current.isDate($0.date, inSameDayAs: now) ? $0.facts : nil
         }
         ?? ""
-      guard !current.isEmpty || !previous.isEmpty || !metrics.isEmpty else { return nil }
+      let heart =
+        dayHeart.flatMap {
+          includePulse && Calendar.current.isDate($0.date, inSameDayAs: now) ? $0.text : nil
+        } ?? ""
+      guard !current.isEmpty || !previous.isEmpty || !metrics.isEmpty || !heart.isEmpty else {
+        return nil
+      }
       lines = [
         "分析近期跑量、平均配速变化和今日状态。", "近 \(count) 天：" + totals(current),
         "此前 \(count) 天：" + totals(previous),
@@ -91,6 +98,7 @@ struct Brief: Equatable, Sendable {
       } else {
         lines[0] = "只分析跑量与平均配速的变化。没有健康数据，不推断身体状态。"
       }
+      if !heart.isEmpty { lines.append(heart) }
       if !metrics.isEmpty { lines.append("今日状态，按同一来源和指标单独比较：\n" + metrics) }
     }
     if includePulse {
@@ -100,6 +108,12 @@ struct Brief: Equatable, Sendable {
         }
         if let sample = r.pulseSeries, sample.count >= 2 {
           lines.append("本次采样峰值 \(sample.maxBPM) 次/分")
+          if let drift = sample.drift { lines.append(drift.description) }
+          if let result = sample.postRun {
+            lines.append(
+              "跑后 1 分钟心率" + result.change(result.drop1) + "，2 分钟" + result.change(result.drop2)
+                + "，单位次/分。")
+          }
         }
       } else {
         let start = day(window == .week ? -6 : -27, from: now)

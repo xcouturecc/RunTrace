@@ -111,6 +111,10 @@ final class TrackXML: NSObject, XMLParserDelegate {
   private var line = [Point](), lines = [[Point]]()
   private var meters = 0.0, measured = 0.0, duration = 0.0
   private var readings = [Int](), title = ""
+  private var motion = [PaceBeat]()
+  private var stamp: Date?
+  private var sampleDistance: Double?
+  private var pointRate: Int?
   func read(_ data: Data) throws -> [Run] {
     let p = XMLParser(data: data)
     p.shouldProcessNamespaces = true
@@ -142,12 +146,16 @@ final class TrackXML: NSObject, XMLParserDelegate {
       duration = 0
       measured = 0
       readings = []
+      motion = []
       title = ""
     case "Lap":
       if first == nil, let stamp = a["StartTime"] {
         first = iso.date(from: stamp) ?? precise.date(from: stamp)
       }
     case "trkpt", "Trackpoint":
+      sampleDistance = nil
+      stamp = nil
+      pointRate = nil
       lat = Double(a["lat"] ?? "")
       lon = Double(a["lon"] ?? "")
     default: break
@@ -175,14 +183,24 @@ final class TrackXML: NSObject, XMLParserDelegate {
       if let d = iso.date(from: text) ?? precise.date(from: text) {
         first = first ?? d
         last = d
+        if parent.last == "Trackpoint" || parent.last == "trkpt" { stamp = d }
       }
     case "TotalTimeSeconds" where parent.last == "Lap": duration += Double(text) ?? 0
     case "DistanceMeters" where parent.last == "Lap": measured += Double(text) ?? 0
+    case "DistanceMeters" where parent.last == "Trackpoint": sampleDistance = Double(text)
     case "hr", "Value":
       if name == "hr" || parent.last == "HeartRateBpm", let n = Int(text), (25...250).contains(n) {
         readings.append(n)
+        pointRate = n
       }
     case "Trackpoint", "trkpt":
+      defer {
+        if let stamp, let pointRate,
+          let progress = sampleDistance ?? (lat != nil && lon != nil ? meters : nil)
+        {
+          motion.append(PaceBeat(time: stamp, meters: progress, bpm: pointRate))
+        }
+      }
       guard let lat, let lon else { return }
       let p = Point(lat: lat, lon: lon)
       guard p.valid else { return }
@@ -197,7 +215,7 @@ final class TrackXML: NSObject, XMLParserDelegate {
       guard (1...2_592_000).contains(elapsed) else { return }
       let km = (measured > 0 ? measured : meters) / 1000
       guard (0.01...2000).contains(km) else { return }
-      let hr = PulseSeries(readings)
+      let hr = PulseSeries(readings, motion: motion, end: motion.last?.time)
       runs.append(
         Run(
           title: title.isEmpty ? "跑步训练" : title, start: first, km: km,

@@ -37,6 +37,46 @@ enum HealthReader {
     let apple = groups.filter { $0.key.hasPrefix("com.apple.") }
     return (apple.isEmpty ? groups : apple).values.max(by: { $0.count < $1.count }) ?? []
   }
+  static func heartDay(_ date: Date, corosOnly: Bool) async throws -> HeartDay {
+    guard HKHealthStore.isHealthDataAvailable() else { throw SyncIssue.unavailable }
+    let store = HKHealthStore()
+    let sleep = HKCategoryType(.sleepAnalysis)
+    try await store.requestAuthorization(toShare: [], read: [pulse, sleep])
+    try Task.checkCancellation()
+    let from = Calendar.current.date(
+      bySettingHour: 12, minute: 0, second: 0, of: day(-1, from: date))!
+    let until = min(Date.now, day(1, from: date))
+    let period = HKQuery.predicateForSamples(withStart: from, end: until, options: [])
+    let received = try await samples(store, pulse, period)
+    let chosen = select(received, coros: corosOnly)
+    let beats = chosen.compactMap { sample -> Beat? in
+      guard let sample = sample as? HKQuantitySample else { return nil }
+      return Beat.reading(sample.startDate, sample.quantity.doubleValue(for: bpm))
+    }
+    try Task.checkCancellation()
+    let all = (try? await samples(store, sleep, period)) ?? []
+    let rows = select(all.filter(isAsleep), coros: corosOnly)
+    let spans = rows.filter { $0.endDate > $0.startDate }.map {
+      DateInterval(start: $0.startDate, end: $0.endDate)
+    }
+    let source =
+      chosen.first?.sourceRevision.source.name ?? (corosOnly ? "高驰 · Apple 健康" : "Apple 健康")
+    let note =
+      rows.first.map { "睡眠来自" + $0.sourceRevision.source.name + "，已排除清醒和仅卧床记录。" }
+      ?? "未读取到睡眠阶段，请检查同步和睡眠权限。"
+    return HeartDay(date: date, source: source, samples: beats, asleep: spans, note: note)
+  }
+
+  private static func isAsleep(_ sample: HKSample) -> Bool {
+    guard let value = (sample as? HKCategorySample)?.value else { return false }
+    return [
+      HKCategoryValueSleepAnalysis.asleepCore.rawValue,
+      HKCategoryValueSleepAnalysis.asleepDeep.rawValue,
+      HKCategoryValueSleepAnalysis.asleepREM.rawValue,
+      HKCategoryValueSleepAnalysis.asleepUnspecified.rawValue,
+    ].contains(value)
+  }
+
   static func recovery(_ date: Date, corosOnly: Bool = false) async throws -> Recovery {
     guard HKHealthStore.isHealthDataAvailable() else { throw SyncIssue.unavailable }
     let store = HKHealthStore()
@@ -50,16 +90,7 @@ enum HealthReader {
       withStart: day(-29, from: date), end: date, options: [])
     var out = Recovery(.health, date: date)
     let allSleep = (try? await samples(store, sleep, period)) ?? []
-    let asleep = allSleep.filter { sample in
-      guard let v = (sample as? HKCategorySample)?.value else { return false }
-      return [
-        HKCategoryValueSleepAnalysis.asleepCore.rawValue,
-        HKCategoryValueSleepAnalysis.asleepDeep.rawValue,
-        HKCategoryValueSleepAnalysis.asleepREM.rawValue,
-        HKCategoryValueSleepAnalysis.asleepUnspecified.rawValue,
-      ].contains(v)
-    }
-    let sleepRows = select(asleep, coros: corosOnly)
+    let sleepRows = select(allSleep.filter(isAsleep), coros: corosOnly)
     let intervals = sleepRows.filter { $0.endDate > $0.startDate }.map {
       DateInterval(start: $0.startDate, end: $0.endDate)
     }
@@ -116,7 +147,11 @@ enum HealthReader {
   static func detail(_ id: UUID) async throws -> ([[Point]], PulseSeries?) {
     let store = HKHealthStore()
     try await store.requestAuthorization(
-      toShare: [], read: [HKObjectType.workoutType(), HKSeriesType.workoutRoute(), pulse])
+      toShare: [],
+      read: [
+        HKObjectType.workoutType(), HKSeriesType.workoutRoute(), pulse,
+        HKQuantityType(.distanceWalkingRunning),
+      ])
     let query = HKQuery.predicateForObject(with: id)
     let records = try await samples(store, HKObjectType.workoutType(), query)
     guard let workout = records.first as? HKWorkout, workout.workoutActivityType == .running else {
@@ -124,9 +159,50 @@ enum HealthReader {
     }
     let lines = (try? await route(workout, store: store)) ?? []
     let rates = (try? await samples(store, pulse, HKQuery.predicateForObjects(from: workout))) ?? []
-    let data = rates.compactMap { ($0 as? HKQuantitySample)?.quantity.doubleValue(for: bpm) }.filter
-    { (25...250).contains($0) }
-    return (lines, PulseSeries(data.map { Int($0.rounded()) }))
+    let primary = select(rates)
+    var beats = primary.compactMap { sample -> Beat? in
+      guard let q = sample as? HKQuantitySample else { return nil }
+      return Beat.reading(q.startDate, q.quantity.doubleValue(for: bpm))
+    }
+    let distanceType = HKQuantityType(.distanceWalkingRunning)
+    let distances =
+      (try? await samples(store, distanceType, HKQuery.predicateForObjects(from: workout))) ?? []
+    let steps = select(distances).compactMap { $0 as? HKQuantitySample }.sorted {
+      $0.endDate < $1.endDate
+    }
+    var motion = [PaceBeat]()
+    var meters = 0.0
+    var index = 0
+    for beat in beats {
+      while index < steps.count && steps[index].endDate <= beat.time {
+        meters += steps[index].quantity.doubleValue(for: .meter())
+        index += 1
+      }
+      var distance = meters
+      if index < steps.count {
+        let step = steps[index]
+        let span = step.endDate.timeIntervalSince(step.startDate)
+        if span > 0 && span <= 30 && beat.time > step.startDate {
+          distance +=
+            step.quantity.doubleValue(for: .meter()) * beat.time.timeIntervalSince(step.startDate)
+            / span
+        }
+      }
+      motion.append(PaceBeat(time: beat.time, meters: distance, bpm: beat.bpm))
+    }
+    let end = workout.endDate
+    var series = PulseSeries(beats.map(\.bpm), motion: motion, end: end)
+    if let id = primary.first?.sourceRevision.source.bundleIdentifier {
+      let after = HKQuery.predicateForSamples(
+        withStart: end, end: end.addingTimeInterval(130), options: .strictStartDate)
+      let extra = (try? await samples(store, pulse, after)) ?? []
+      for case let q as HKQuantitySample in extra
+      where q.sourceRevision.source.bundleIdentifier == id {
+        if let b = Beat.reading(q.startDate, q.quantity.doubleValue(for: bpm)) { beats.append(b) }
+      }
+      series?.postRun = PostRun(at: end, samples: beats)
+    }
+    return (lines, series)
   }
 }
 

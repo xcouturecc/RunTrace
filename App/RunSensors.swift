@@ -65,6 +65,7 @@ struct RunSensors: View {
             Text("同一来源 · 距离相差不超过 20% · 配速相差不超过 5%").font(.caption2).foregroundStyle(Color.sub)
           }
         }
+        if let signal = run.pulseSeries, signal.count > 1 { TrainingPulse(signal: signal) }
         if !store.detailSources(run).isEmpty {
           Divider()
           ForEach(store.detailSources(run)) { f in

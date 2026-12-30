@@ -1,6 +1,31 @@
 import XCTest
 
 final class RunTraceUITests: XCTestCase {
+  @MainActor func testHeartTabsAndDemoIsolation() throws {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = [
+      "-preview", "-tab", "3", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN",
+    ]
+    app.launch()
+    let open = app.buttons["heartCenter"]
+    XCTAssertTrue(open.waitForExistence(timeout: 15))
+    open.tap()
+    let night = app.buttons["睡眠"]
+    XCTAssertTrue(night.waitForExistence(timeout: 8))
+    night.tap()
+    XCTAssertTrue(app.staticTexts["睡眠心率"].firstMatch.waitForExistence(timeout: 5))
+    app.buttons["心率带"].tap()
+    let scan = app.buttons["scanStrap"]
+    XCTAssertTrue(scan.waitForExistence(timeout: 5))
+    XCTAssertFalse(scan.isEnabled)
+    app.buttons["setZones"].tap()
+    XCTAssertTrue(app.buttons["保存"].waitForExistence(timeout: 5))
+    XCTAssertFalse(app.buttons["保存"].isEnabled)
+    app.buttons["取消"].firstMatch.tap()
+    XCTAssertTrue(scan.waitForExistence(timeout: 5))
+  }
+
   @MainActor func testModelSetupAndPrivacy() throws {
     continueAfterFailure = false
     let app = XCUIApplication()

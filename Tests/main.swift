@@ -570,4 +570,120 @@ check(
 check(
   combined[0].routeSource == Feed.garminCN.name && combined[0].pulseSeries != nil,
   "merged activity retains contributing track source and pulse samples")
+check(
+  HeartPacket.decode(Data([0, 149])) == .rate(149)
+    && HeartPacket.decode(Data([1, 173, 0])) == .rate(173), "Bluetooth SIG 8-bit and 16-bit HR")
+check(
+  HeartPacket.decode(Data([0x1e, 145, 3, 0, 0x10, 0x04])) == .rate(145)
+    && HeartPacket.decode(Data([4, 120])) == .noContact,
+  "skip RR and energy, respect sensor contact")
+check(
+  HeartPacket.decode(Data([1, 88])) == .invalid
+    && HeartPacket.decode(Data([16, 100, 1])) == .invalid
+    && HeartPacket.decode(Data([1, 60, 1])) == .invalid
+    && HeartPacket.decode(Data([8, 112])) == .invalid, "truncated and implausible Bluetooth packets"
+)
+let zoneLimits = ZoneLimits(edges: [115, 135, 155, 175])
+let rawRates = PulseSeries([110, 115, 134, 135, 155, 175, 190])!
+check(
+  zoneLimits.shares(rawRates) == [1, 2, 1, 1, 2] && !ZoneLimits(edges: [110, 130, 130, 170]).valid,
+  "training zone boundaries and invalid thresholds")
+check(zoneLimits.shares(trend!)?.reduce(0, +) == 662, "zone counts come from original samples")
+let recoveryPoints = [
+  Beat(time: edge.addingTimeInterval(-2), bpm: 166),
+  Beat(time: edge.addingTimeInterval(57), bpm: 131),
+  Beat(time: edge.addingTimeInterval(60), bpm: 128),
+  Beat(time: edge.addingTimeInterval(122), bpm: 114),
+]
+let after = PostRun(at: edge, samples: recoveryPoints)
+check(
+  after?.drop1 == 38 && after?.drop2 == 52, "heart rate 1 and 2 minutes after the actual finish")
+check(
+  PostRun(
+    at: edge, samples: [recoveryPoints[0], Beat(time: edge.addingTimeInterval(89), bpm: 138)])
+    == nil,
+  "no invented post-run values between distant samples")
+let motionPoints = (0...240).map { n -> PaceBeat in
+  PaceBeat(
+    time: edge.addingTimeInterval(Double(n) * 5), meters: Double(n) * 15, bpm: n < 120 ? 140 : 150)
+}
+let drift = HeartDrift(motionPoints)
+check(
+  abs((drift?.percent ?? 0) - 6.64) < 0.1 && HeartDrift(Array(motionPoints.prefix(90))) == nil,
+  "pace-adjusted cardiac drift only on long enough efforts")
+let sparseMotion = motionPoints.filter { $0.meters < 400 || $0.meters > 1700 }
+check(HeartDrift(sparseMotion) == nil, "insufficient moving coverage hides drift")
+let activityDate = day(-3)
+let yesterday = day(-1, from: activityDate)
+let nightStart = activityDate.addingTimeInterval(-3600)
+let wake = activityDate.addingTimeInterval(7 * 3600)
+let previousBeat = Beat(time: nightStart.addingTimeInterval(120), bpm: 52)
+let nightBeat = Beat(time: activityDate.addingTimeInterval(120), bpm: 48)
+let missingBeat = Beat(time: activityDate.addingTimeInterval(900), bpm: 70)
+let dailyDay = HeartDay(
+  date: activityDate, source: "private device",
+  samples: [
+    previousBeat, nightBeat, missingBeat, Beat(time: activityDate.addingTimeInterval(121), bpm: 54),
+    Beat(time: day(1, from: activityDate), bpm: 200),
+  ],
+  asleep: [
+    DateInterval(start: nightStart, end: activityDate.addingTimeInterval(600)),
+    DateInterval(
+      start: activityDate.addingTimeInterval(30), end: activityDate.addingTimeInterval(500)),
+    DateInterval(start: activityDate.addingTimeInterval(2400), end: wake),
+  ], note: "private")
+check(
+  dailyDay.night?.points.count == 3 && dailyDay.night?.high == 54
+    && dailyDay.daily.points.count == 3,
+  "sleep crosses midnight, overlapping stages count once, awake samples stay out")
+check(
+  dailyDay.daily.bins.count == 2 && dailyDay.daily.bins[0].high == 54
+    && dailyDay.daily.bins[1].start.timeIntervalSince(activityDate) == 900,
+  "5 minute chart preserves gaps and peak")
+let sleepStartMS = Int64(nightStart.timeIntervalSince1970 * 1000)
+let sleepEndMS = Int64(wake.timeIntervalSince1970 * 1000)
+let stampMS = Int64(nightBeat.time.timeIntervalSince1970 * 1000)
+let previousDateString = Fmt.date(yesterday, "yyyy-MM-dd")
+let heartAPI = GarminFeed(
+  feed: .garminGlobal, key: "demo",
+  send: { req, _ in
+    if req.httpMethod == "POST" { return WireResponse(code: 200, data: Data("x.y.z".utf8)) }
+    let url = req.url!
+    precondition(url.host == "personal.connectapi.garmin.com")
+    let body: String
+    if url.path.contains("dailySleep") {
+      body =
+        "{\"dailySleepDTO\":{\"sleepStartTimestampGMT\":\(sleepStartMS),\"sleepEndTimestampGMT\":\(sleepEndMS)}}"
+    } else {
+      precondition(url.path == "/wellness-service/wellness/dailyHeartRate")
+      let stamp = url.absoluteString.contains(previousDateString) ? sleepStartMS + 5000 : stampMS
+      body = "{\"heartRateValues\":[[\(stamp),60],[\(stamp),null],[\(stamp),0],[\(stamp),255]]}"
+    }
+    return WireResponse(code: 200, data: Data(body.utf8))
+  })
+let clockDay = try await heartAPI.heartDay(activityDate)
+check(
+  clockDay.daily.points.count == 1 && clockDay.night?.points.count == 2,
+  "Garmin daily endpoint reads the previous night and excludes invalid readings")
+let noShare = Brief(
+  runs: sampleRuns, now: time, window: .week, report: mockReport, feeling: .normal,
+  dayHeart: (time, dailyDay.facts))
+let withShare = Brief(
+  runs: sampleRuns, now: time, window: .week, report: mockReport, feeling: .normal,
+  includePulse: true,
+  dayHeart: (time, dailyDay.facts))
+let staleDay = Brief(
+  runs: sampleRuns, now: time, window: .week, report: mockReport, feeling: .normal,
+  includePulse: true,
+  dayHeart: (activityDate, dailyDay.facts))
+check(
+  noShare?.text.contains("睡眠时段") == false && withShare?.text.contains("睡眠时段") == true
+    && withShare?.text.contains("private") == false && staleDay?.text.contains("睡眠时段") == false,
+  "current heart summaries require opt-in and omit timestamps, device and historical days")
+let legacy = try JSONDecoder().decode(
+  PulseSeries.self,
+  from: Data(#"{"count":2,"average":140,"minBPM":138,"maxBPM":142,"plot":[138,142]}"#.utf8))
+check(
+  legacy.histogram == nil && zoneLimits.shares(legacy) == nil,
+  "read existing records without inventing zone counts")
 print("Passed \(count) checks.")

@@ -15,7 +15,7 @@ concurrency:
 jobs:
   simulator:
     runs-on: macos-26
-    timeout-minutes: 18
+    timeout-minutes: 24
     steps:
       - uses: actions/checkout@v6
         with:
@@ -98,9 +98,11 @@ jobs:
           xcrun simctl launch --terminate-running-process "$SIM" studio.runtrace.mobile -preview -center -exchange -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
           sleep 4
           xcrun simctl io "$SIM" screenshot Preview/exchange.png
-          for screen in insights detail models; do
+          for screen in insights detail models heart; do
             if [ "$screen" = "detail" ]; then
               xcrun simctl launch --terminate-running-process "$SIM" studio.runtrace.mobile -preview -tab 1 -detail -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
+            elif [ "$screen" = "heart" ]; then
+              xcrun simctl launch --terminate-running-process "$SIM" studio.runtrace.mobile -preview -tab 3 -heart -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
             else
               xcrun simctl launch --terminate-running-process "$SIM" studio.runtrace.mobile -preview -tab 3 -insights "-$screen" -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
             fi
@@ -120,7 +122,7 @@ jobs:
           name: RunTrace-Previews
           path: Preview/*.png
           retention-days: 7
-      - name: Exercise dashboard, models, privacy and sample isolation
+      - name: Exercise heart graphs, dashboard, models, privacy and sample isolation
         if: "!cancelled() && steps.simulator_build.outcome == 'success'"
         run: |
           xcodebuild -project RunTrace.xcodeproj -scheme RunTrace -configuration Debug -destination "platform=iOS Simulator,arch=arm64,id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" -parallel-testing-enabled NO test-without-building

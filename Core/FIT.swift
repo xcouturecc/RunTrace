@@ -37,6 +37,7 @@ enum FIT {
     var records = [Point]()
     var segments = [[Point]]()
     var heart = [Int]()
+    var motion = [PaceBeat]()
     func split() {
       if records.count > 1 { segments.append(records) }
       records = []
@@ -73,7 +74,15 @@ enum FIT {
         }
       }
       if def.kind == 20 {
-        if let rate = fields[3], (25...250).contains(rate) { heart.append(rate) }
+        if let rate = fields[3], (25...250).contains(rate) {
+          heart.append(rate)
+          if let tick = fields[253], tick < 0xffff_ffff, let cm = fields[5], cm < 0xffff_ffff {
+            motion.append(
+              PaceBeat(
+                time: Date(timeIntervalSince1970: Double(tick) + 631_065_600),
+                meters: Double(cm) / 100, bpm: rate))
+          }
+        }
         if let a = fields[0], let o = fields[1], a != 0x7fff_ffff, o != 0x7fff_ffff {
           let factor = 180.0 / 2_147_483_648
           let p = Point(
@@ -89,12 +98,19 @@ enum FIT {
         defer {
           segments = []
           heart = []
+          motion = []
         }
         guard fields[5] == 1, let stamp = fields[2], let cm = fields[9],
           let ms = fields[8] ?? fields[7]
         else { continue }
         let start = Date(timeIntervalSince1970: Double(stamp) + 631_065_600)
-        let readings = PulseSeries(heart)
+        var finish: Date?
+        if let elapsed = fields[7], elapsed > 0, elapsed < 0xffff_ffff {
+          finish = start.addingTimeInterval(Double(elapsed) / 1000)
+        } else if let until = fields[253], until > stamp, until < 0xffff_ffff {
+          finish = Date(timeIntervalSince1970: Double(until) + 631_065_600)
+        }
+        let readings = PulseSeries(heart, motion: motion, end: finish)
         result.append(
           Run(
             title: "跑步训练", start: start, km: Double(cm) / 100000, seconds: ms / 1000, source: "FIT",

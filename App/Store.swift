@@ -27,6 +27,8 @@ struct Profile: Codable {
   var order = Module.allCases
   var routes = true
   var rules: [ForwardRule]?
+  var heartZones: ZoneLimits?
+  var straps: [StrapSummary]?
   var connections: [String: Connection]?
 }
 @MainActor @Observable final class Store {
@@ -47,6 +49,8 @@ struct Profile: Codable {
   var coachModel = ModelConfig()
   var recovery: Recovery?
   var showInsights = false
+  var previewHeart = false
+  var heartFacts: (date: Date, text: String)?
   var previewFocus = false
   var previewSettings = false
   var previewCenter = false
@@ -72,6 +76,7 @@ struct Profile: Codable {
       if args.contains("-preview") {
         tempMode = true
         showInsights = args.contains("-insights")
+        previewHeart = args.contains("-heart")
         previewFocus = args.contains("-detail")
         previewSettings = args.contains("-models")
         previewCenter = args.contains("-center")
@@ -123,6 +128,7 @@ struct Profile: Codable {
   func toggleDemo() {
     if demo && !save(personal) { return }
     recovery = nil
+    heartFacts = nil
     demo.toggle()
     message = nil
   }
@@ -145,6 +151,7 @@ struct Profile: Codable {
     }
     lastSyncSummary = nil
     recovery = nil
+    heartFacts = nil
     coachModel = ModelConfig()
     cancelBackground()
     if save(Profile()) { message = "本机记录已清空，原始文件和 Apple 健康未改动。" }

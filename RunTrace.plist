@@ -2,6 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>BGTaskSchedulerPermittedIdentifiers</key><array><string>studio.runtrace.mobile.refresh</string></array>
-<key>UIBackgroundModes</key><array><string>fetch</string></array>
+<key>UIBackgroundModes</key><array><string>fetch</string><string>bluetooth-central</string></array>
+<key>NSBluetoothAlwaysUsageDescription</key><string>点按扫描后查找并连接蓝牙心率带，在心率带页面显示运动心率和跑后恢复。</string>
 <key>NSHealthUpdateUsageDescription</key><string>仅在你确认转同步后，将所选跑步的时间、时长和距离写入 Apple 健康。</string>
 </dict></plist>
