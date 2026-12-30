@@ -1,8 +1,8 @@
 # 获取与构建 RunTrace
 
-## 下载预发布版
+## 下载正式版
 
-在 [GitHub Releases](https://github.com/xcouturecc/RunTrace/releases) 选择版本，展开 Assets。首个预发布版为 [v0.1.0](https://github.com/xcouturecc/RunTrace/releases/tag/v0.1.0)。
+打开 [GitHub 最新正式版](https://github.com/xcouturecc/RunTrace/releases/latest)，展开 Assets。也可以直接查看 [v0.1.0](https://github.com/xcouturecc/RunTrace/releases/tag/v0.1.0) 或[所有版本](https://github.com/xcouturecc/RunTrace/releases)。
 
 - **iPhone**　`RunTrace-unsigned.ipa` 未签名，不能直接安装。需要使用自己的 Apple 开发者团队、唯一的 App ID、HealthKit 权限和匹配的描述文件签名。也可以从源码构建，在 Xcode 的 Signing & Capabilities 中选择团队并设置 Bundle Identifier，保留 HealthKit 能力后运行到已连接的 iPhone。
 - **iOS 模拟器**　在 Apple 芯片 Mac 上解压 `RunTrace-Simulator.zip`，把其中的 `RunTrace.app` 拖入已启动的 iOS 26 或更高版本模拟器。
