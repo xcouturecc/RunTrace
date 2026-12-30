@@ -2,7 +2,7 @@ name: RunTrace iOS
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'feature/**']
     paths: ['App/**', 'Core/**', 'RunTrace.*', 'RunTrace.xcodeproj/**', 'Tests/**', 'UITests/**', 'Examples/**', '.github/workflows/ios.yml']
   pull_request:
     paths: ['App/**', 'Core/**', 'RunTrace.*', 'RunTrace.xcodeproj/**', 'Tests/**', 'UITests/**', 'Examples/**', '.github/workflows/ios.yml']
@@ -47,6 +47,7 @@ jobs:
           xcrun simctl boot "$SIM" || xcrun simctl bootstatus "$SIM"
           xcodebuild -project RunTrace.xcodeproj -scheme RunTrace -configuration Debug -destination "platform=iOS Simulator,arch=arm64,id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" ONLY_ACTIVE_ARCH=YES build-for-testing -quiet
       - name: Package simulator application
+        if: github.ref == 'refs/heads/main'
         run: |
           set -eu
           mkdir -p Packages
@@ -56,6 +57,10 @@ jobs:
         run: |
           set -eu
           xcodebuild -project RunTrace.xcodeproj -scheme RunTrace -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/device" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build -quiet
+      - name: Assemble main branch install packages
+        if: github.ref == 'refs/heads/main'
+        run: |
+          set -eu
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           app="$RUNNER_TEMP/ipa/Payload/RunTrace.app"
           ditto "$RUNNER_TEMP/device/Build/Products/Release-iphoneos/RunTrace.app" "$app"
@@ -69,6 +74,7 @@ jobs:
           shasum -a 256 RunTrace-unsigned.ipa RunTrace-Simulator.zip > SHA256SUMS
           echo 'Unsigned device build. Requires your own Apple signing with HealthKit. Simulator zip is separate.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v6
+        if: github.ref == 'refs/heads/main'
         with:
           name: RunTrace-iOS
           path: Packages/
@@ -93,6 +99,15 @@ jobs:
           xcrun simctl launch --terminate-running-process "$SIM" studio.runtrace.mobile -preview -center -exchange -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
           sleep 4
           xcrun simctl io "$SIM" screenshot Preview/exchange.png
+          for screen in insights detail models; do
+            if [ "$screen" = "detail" ]; then
+              xcrun simctl launch --terminate-running-process "$SIM" studio.runtrace.mobile -preview -tab 1 -detail -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
+            else
+              xcrun simctl launch --terminate-running-process "$SIM" studio.runtrace.mobile -preview -tab 3 -insights "-$screen" -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
+            fi
+            sleep 4
+            xcrun simctl io "$SIM" screenshot "Preview/$screen.png"
+          done
           xcrun simctl ui "$SIM" appearance dark
           xcrun simctl launch --terminate-running-process "$SIM" studio.runtrace.mobile -preview -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
           sleep 4

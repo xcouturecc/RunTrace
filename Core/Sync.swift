@@ -198,7 +198,8 @@ struct GarminFeed: Sendable {
     return token
   }
 
-  private func get(_ path: String, token: String) async throws -> Data {
+  func get(_ path: String, token: String) async throws -> Data {
+    guard path.hasPrefix("/") else { throw SyncIssue.badURL }
     var req = URLRequest(url: try endpoint(path))
     req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
     let res = try await send(req, RunFile.maxSize)
@@ -339,10 +340,17 @@ enum TrackQueue {
         let identity = feed.name + ":" + id
         if let i = indexes[id] {
           output[i].segments = track.segments
+          output[i].routeSource = feed.name
+          output[i].pulseSeries = track.pulseSeries
           output[i].pulse = output[i].pulse ?? track.pulse
           output[i].simplify()
         } else if var old = existing.first(where: { $0.identities.contains(identity) }) {
           old.segments = track.segments
+          old.routeSource = feed.name
+          if let samples = track.pulseSeries {
+            old.pulseSeries = samples
+            old.pulseSource = feed.name
+          }
           old.simplify()
           output.append(old)
         }

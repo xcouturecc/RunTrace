@@ -35,6 +35,12 @@ enum FIT {
     var definitions = [Int: Definition]()
     var result = [Run]()
     var records = [Point]()
+    var segments = [[Point]]()
+    var heart = [Int]()
+    func split() {
+      if records.count > 1 { segments.append(records) }
+      records = []
+    }
     while i < end {
       let header = try take(1)
       let short = header & 128 != 0
@@ -66,23 +72,35 @@ enum FIT {
           fields[f.number] = value
         }
       }
-      if def.kind == 20, let a = fields[0], let o = fields[1], a != 0x7fff_ffff, o != 0x7fff_ffff {
-        let factor = 180.0 / 2_147_483_648
-        let p = Point(
-          lat: Double(Int32(truncatingIfNeeded: a)) * factor,
-          lon: Double(Int32(truncatingIfNeeded: o)) * factor)
-        if p.valid { records.append(p) }
+      if def.kind == 20 {
+        if let rate = fields[3], (25...250).contains(rate) { heart.append(rate) }
+        if let a = fields[0], let o = fields[1], a != 0x7fff_ffff, o != 0x7fff_ffff {
+          let factor = 180.0 / 2_147_483_648
+          let p = Point(
+            lat: Double(Int32(truncatingIfNeeded: a)) * factor,
+            lon: Double(Int32(truncatingIfNeeded: o)) * factor)
+          if p.valid { records.append(p) } else { split() }
+        } else if fields[0] != nil || fields[1] != nil {
+          split()
+        }
       }
       if def.kind == 18 {
-        defer { records = [] }
+        split()
+        defer {
+          segments = []
+          heart = []
+        }
         guard fields[5] == 1, let stamp = fields[2], let cm = fields[9],
           let ms = fields[8] ?? fields[7]
         else { continue }
         let start = Date(timeIntervalSince1970: Double(stamp) + 631_065_600)
+        let readings = PulseSeries(heart)
         result.append(
           Run(
             title: "跑步训练", start: start, km: Double(cm) / 100000, seconds: ms / 1000, source: "FIT",
-            segments: records.count > 1 ? [records] : [], pulse: fields[16]))
+            segments: segments,
+            pulse: fields[16].flatMap { (25...250).contains($0) ? $0 : nil } ?? readings?.average,
+            pulseSeries: readings))
       }
     }
     return result

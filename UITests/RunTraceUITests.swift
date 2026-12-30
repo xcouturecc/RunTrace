@@ -1,6 +1,31 @@
 import XCTest
 
 final class RunTraceUITests: XCTestCase {
+  @MainActor func testModelSetupAndPrivacy() throws {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = [
+      "-preview", "-tab", "3", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN",
+    ]
+    app.launch()
+    let action = app.buttons["insights"]
+    XCTAssertTrue(action.waitForExistence(timeout: 15))
+    action.tap()
+    let config = app.buttons["modelSetup"]
+    XCTAssertTrue(config.waitForExistence(timeout: 8))
+    if !config.isHittable { app.swipeUp() }
+    config.tap()
+    let option = app.buttons["自定义 API"]
+    XCTAssertTrue(option.waitForExistence(timeout: 6))
+    option.tap()
+    let test = app.buttons["测试连接"]
+    XCTAssertTrue(test.waitForExistence(timeout: 5))
+    XCTAssertFalse(test.isEnabled)
+    app.buttons["DeepSeek"].tap()
+    XCTAssertFalse(test.isEnabled)
+    XCTAssertTrue(app.textFields["modelID"].exists)
+  }
+
   @MainActor func testDashboardAndFeedback() throws {
     continueAfterFailure = false
     let app = XCUIApplication()

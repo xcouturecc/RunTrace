@@ -301,7 +301,7 @@ struct FeedSetup: View {
               Text("填写自己已公开的 GitHub 仓库，或可直读的 HTTPS activities.json 地址。请勿为同步而公开私人轨迹。")
             }
           } else {
-            Section { Text("请允许读取锻炼、步行和跑步距离、体能训练路线。默认只读。没有跑步或未授权读取时可能显示为空，跨平台写入需另行授权。") }
+            Section { Text("请允许读取锻炼、步行和跑步距离、运动心率和体能训练路线。默认只读。没有跑步或未授权读取时可能显示为空，跨平台写入需另行授权。") }
           }
           Section {
             Button("连接并同步") { sync(connect: true) }

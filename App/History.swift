@@ -8,10 +8,21 @@ struct Trace: View {
   var body: some View {
     Canvas { ctx, s in
       let lines = logs.flatMap(\.segments)
-      let points = lines.flatMap { $0 }
-      guard let minLat = points.map(\.lat).min(), let maxLat = points.map(\.lat).max(),
-        let minLon = points.map(\.lon).min(), let maxLon = points.map(\.lon).max()
-      else { return }
+      var minLat = 90.0
+      var maxLat = -90.0
+      var minLon = 180.0
+      var maxLon = -180.0
+      var total = 0
+      for line in lines {
+        total += line.count
+        for p in line {
+          minLat = min(minLat, p.lat)
+          maxLat = max(maxLat, p.lat)
+          minLon = min(minLon, p.lon)
+          maxLon = max(maxLon, p.lon)
+        }
+      }
+      guard total > 0 else { return }
       let ratio = cos((maxLat + minLat) * Double.pi / 360)
       let scale = min(
         (s.width - 10) / max(0.00001, (maxLon - minLon) * ratio),
@@ -21,7 +32,7 @@ struct Trace: View {
           x: s.width / 2 + (p.lon - (maxLon + minLon) / 2) * ratio * scale,
           y: s.height / 2 - (p.lat - (maxLat + minLat) / 2) * scale)
       }
-      let number = Int(Double(points.count) * progress)
+      let number = Int(Double(total) * progress)
       var drawn = 0
       for (idx, line) in lines.enumerated() where !line.isEmpty {
         var path = Path()
@@ -161,6 +172,7 @@ struct History: View {
           }
         }.padding(.horizontal, 18).frame(maxWidth: 600)
       }.background(Color.paper).toolbar(.hidden, for: .navigationBar)
+        .onAppear { if store.previewFocus { selected = store.runs.first } }
         .sheet(isPresented: $importing) { ImportPanel() }
         .sheet(item: $selected) { run in RunDetail(run: run) }
         .onChange(of: store.demo) { source = "全部来源" }
@@ -303,6 +315,7 @@ struct RunDetail: View {
   @Environment(Store.self) var store
   let run: Run
   var body: some View {
+    let run = store.runs.first(where: { $0.id == self.run.id }) ?? self.run
     NavigationStack {
       ScrollView {
         VStack(alignment: .leading, spacing: 18) {
@@ -315,13 +328,9 @@ struct RunDetail: View {
             ("距离 km", Fmt.km(run.km)), ("时长", Fmt.duration(run.seconds)), ("配速 /km", run.pace),
           ]).panel()
           if run.hasPath && store.profile.routes {
-            Routes(logs: [run])
-          } else {
-            Label(run.hasPath ? "详情轨迹已在首页设置中隐藏" : "这次跑步没有 GPS 轨迹", systemImage: "map").font(
-              .subheadline
-            ).panel()
+            Routes(logs: [run]).id(run.routeSource)
           }
-          if let bpm = run.pulse { Label("平均心率  \(bpm) 次/分", systemImage: "heart.fill").panel() }
+          RunSensors(run: run)
           ShareLink(
             item:
               "\(store.demo ? "示例 · " : "")RunTrace  |  \(Fmt.km(run.km)) km · \(Fmt.duration(run.seconds)) · \(run.pace) /km"

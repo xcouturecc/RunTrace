@@ -4,14 +4,14 @@ import Security
 import UIKit
 
 enum Vault {
-  private static func item(_ source: Feed) -> [String: Any] {
+  private static func item(_ source: Feed?) -> [String: Any] {
     [
       kSecClass as String: kSecClassGenericPassword,
       kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "RunTrace") + ".sync",
-      kSecAttrAccount as String: source.id,
+      kSecAttrAccount as String: source?.id ?? "coach-model",
     ]
   }
-  static func access(_ source: Feed) throws -> String {
+  static func access(_ source: Feed?) throws -> String {
     var query = item(source)
     query[kSecReturnData as String] = true
     query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -21,7 +21,7 @@ enum Vault {
     else { throw SyncIssue.keychain }
     return str
   }
-  static func write(_ value: String, for source: Feed) throws {
+  static func write(_ value: String, for source: Feed?) throws {
     let query = item(source)
     let fields: [String: Any] = [
       kSecValueData as String: Data(value.utf8),
@@ -35,7 +35,7 @@ enum Vault {
       throw SyncIssue.keychain
     }
   }
-  static func remove(_ source: Feed) throws {
+  static func remove(_ source: Feed?) throws {
     let status = SecItemDelete(item(source) as CFDictionary)
     guard status == errSecSuccess || status == errSecItemNotFound else { throw SyncIssue.keychain }
   }
@@ -92,7 +92,9 @@ extension Store {
   }
   func resume() async {
     now = .now
+    if let data = recovery, !Calendar.current.isDate(data.date, inSameDayAs: now) { recovery = nil }
     guard !tempMode, UIApplication.shared.isProtectedDataAvailable else { return }
+    loadModel()
     if locked {
       do {
         let path = URL.applicationSupportDirectory.appending(path: "RunTrace/profile.json")
@@ -131,6 +133,7 @@ extension Store {
       p.connections?.removeValue(forKey: feed.id)
       p.rules?.removeAll { $0.route.from == feed || $0.route.to == feed }
       if save(p) {
+        if recovery?.source == feed { recovery = nil }
         message = "已断开\(feed.name)，保留已同步记录。"
         lastSyncSummary = nil
         scheduleBackground()
@@ -222,6 +225,7 @@ extension Store {
         } else if !save(p) {
           return false
         }
+        if connecting != nil && recovery?.source == source { recovery = nil }
         if !background { demo = false }
         added += report.added
         updated += report.updated

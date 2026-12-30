@@ -12,6 +12,38 @@ struct Point: Codable, Equatable, Sendable {
   }
 }
 
+struct PulseSeries: Codable, Sendable {
+  var count: Int
+  var average: Int
+  var minBPM: Int
+  var maxBPM: Int
+  var plot: [Int]
+  init?(_ values: [Int]) {
+    let data = values.filter { (25...250).contains($0) }
+    guard let low = data.min(), let high = data.max() else { return nil }
+    count = data.count
+    average = Int((Double(data.reduce(0, +)) / Double(data.count)).rounded())
+    minBPM = low
+    maxBPM = high
+    if data.count <= 360 {
+      plot = data
+      return
+    }
+    var compressed = [Int]()
+    for bucket in 0..<180 {
+      let range = (bucket * data.count / 180)..<((bucket + 1) * data.count / 180)
+      let slice = data[range]
+      if let a = slice.indices.min(by: { data[$0] < data[$1] }),
+        let b = slice.indices.max(by: { data[$0] < data[$1] })
+      {
+        compressed.append(data[min(a, b)])
+        compressed.append(data[max(a, b)])
+      }
+    }
+    plot = compressed
+  }
+}
+
 struct Run: Identifiable, Codable, Sendable {
   var id = UUID()
   var title: String
@@ -24,6 +56,9 @@ struct Run: Identifiable, Codable, Sendable {
   var externalID: String?
   var linkedIDs: [String]?
   var stravaUpload: UploadReceipt?
+  var pulseSeries: PulseSeries?
+  var routeSource: String?
+  var pulseSource: String?
   var identities: [String] {
     var ids = linkedIDs ?? []
     if let externalID { ids.append(source + ":" + externalID) }
@@ -45,6 +80,9 @@ struct Run: Identifiable, Codable, Sendable {
       return line
     }
     if let pulse, !(25...250).contains(pulse) { self.pulse = nil }
+    if pulse == nil { pulse = pulseSeries?.average }
+    if hasPath && routeSource == nil && (linkedIDs ?? []).isEmpty { routeSource = source }
+    if pulseSeries != nil && pulseSource == nil { pulseSource = source }
   }
 }
 
@@ -141,6 +179,12 @@ enum Library {
         }
         if !list[i].hasPath && r.hasPath {
           list[i].segments = r.segments
+          list[i].routeSource = r.routeSource ?? r.source
+          changed = true
+        }
+        if let samples = r.pulseSeries, (list[i].pulseSeries?.count ?? 0) < samples.count {
+          list[i].pulseSeries = samples
+          list[i].pulseSource = r.pulseSource ?? r.source
           changed = true
         }
         if list[i].pulse == nil && r.pulse != nil {
@@ -195,11 +239,18 @@ enum Sample {
         }
       }
       if let first = points.first { points.append(first) }
+      let bpm = 137 + (i * 7) % 21
+      var readings = [Int]()
+      for sample in 0..<100 {
+        let t = Double(sample)
+        let offset = 9.0 * sin(t * 0.18) + 3.0 * cos(t * 0.53)
+        readings.append(bpm + Int(offset) - max(0, 25 - sample * 2))
+      }
       return Run(
         title: titles[i % 3], start: day(-d, from: now).addingTimeInterval(Double(22500 + i * 107)),
         km: km, seconds: Int(km * Double(348 + i * 7 % 38)),
         source: ["Apple 健康", "FIT", "GPX"][i % 3],
-        segments: [points], pulse: 137 + (i * 7) % 21)
+        segments: [points], pulse: bpm, pulseSeries: PulseSeries(readings))
     }
   }
 }

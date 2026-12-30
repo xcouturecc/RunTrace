@@ -352,4 +352,118 @@ do {
   _ = try await uploader.upload(apiFixture, for: china.runs[0], athlete: athleteID)
   check(false, "unrelated FIT is never sent")
 } catch SyncIssue.invalidArchive { check(true, "unrelated FIT is never sent") }
+
+let edge = Date(timeIntervalSince1970: 1_700_000_000)
+let hours = Recovery.sleepHours(
+  [
+    DateInterval(start: edge, duration: 18000),
+    DateInterval(start: edge.addingTimeInterval(14400), duration: 10800),
+  ], from: edge, until: edge.addingTimeInterval(28800))
+check(hours == 7, "overlapping stages cannot inflate sleep")
+let time = day().addingTimeInterval(400)
+var history = Recovery(.health, date: time)
+for i in 1...6 { history.add(.hrv, Double(i * 10), dayKey: Recovery.key(day(-i, from: time))) }
+check(
+  history.trend(.hrv).baseline == 35 && history.trend(.hrv).today == nil,
+  "missing HRV not treated as zero")
+history.add(.hrv, 89, dayKey: Recovery.key(time))
+history.add(.hrv, 91, dayKey: Recovery.key(time))
+check(
+  history.trend(.hrv).today == 90 && history.trend(.hrv).baseline == 35,
+  "today excluded from personal reference")
+let samples = PulseSeries([0, 25, 251, 149, 160, 255])
+check(
+  samples?.count == 3 && samples?.minBPM == 25 && samples?.maxBPM == 160,
+  "reject invalid heart samples")
+let trend = PulseSeries(Array(repeating: 120, count: 661) + [188])
+check(
+  trend?.plot.contains(188) == true && trend!.plot.count <= 360,
+  "heart curve retains peaks in a bounded plot")
+let metricsDay = Fmt.date(time, "yyyy-MM-dd")
+let vitalsClient = GarminFeed(
+  feed: .garminCN, key: "fake",
+  send: { req, _ in
+    let path = req.url!.path
+    if req.httpMethod == "POST" {
+      return WireResponse(code: 200, data: Data("test.test.test".utf8))
+    }
+    let body: String
+    if path.contains("sleep-service") {
+      body = "[{\"calendarDate\":\"\(metricsDay)\",\"sleepTimeSeconds\":25200}]"
+    } else if path.contains("hrv-service") {
+      body = "{\"hrvSummaries\":[{\"calendarDate\":\"\(metricsDay)\",\"lastNightAvg\":58}]}"
+    } else {
+      body = "{\"data\":[{\"calendarDate\":\"\(metricsDay)\",\"restingHeartRate\":53}]}"
+    }
+    return WireResponse(code: 200, data: Data(body.utf8))
+  })
+let result = try await vitalsClient.healthMetrics(date: time)
+check(
+  result.trend(.sleep).today == 7 && result.trend(.hrv).today == 58
+    && result.trend(.resting).today == 53, "Garmin sleep HRV resting pulse")
+let evo = CorosFeed(
+  feed: .corosCN,
+  send: { req, _ in
+    precondition(req.url!.path == "/analyse/dayDetail/query")
+    let data =
+      "{\"data\":{\"dayList\":[{\"happenDay\":\(Recovery.key(time)),\"rhr\":51,\"avgSleepHrv\":56,\"tib\":8}]}}"
+    return WireResponse(code: 200, data: Data(data.utf8))
+  })
+let daily = try await evo.healthMetrics(value: session, date: time)
+check(
+  daily.trend(.hrv).today == 56 && daily.trend(.resting).today == 51
+    && daily.trend(.sleep).today == nil, "COROS time in bed is not sleep")
+var custom = ModelConfig(
+  remote: true, address: "https://models.example.org/v1/chat/completions", model: "mock",
+  key: "test-key")
+let ai = ModelClient(
+  config: custom,
+  send: { req, _ in
+    precondition(
+      req.url!.host == "models.example.org"
+        && req.value(forHTTPHeaderField: "Authorization") == "Bearer test-key")
+    if req.httpMethod == "GET" {
+      precondition(req.url!.path == "/v1/models")
+      return WireResponse(code: 200, data: Data(#"{"data":[{"id":"mock"},{"id":"mock"}]}"#.utf8))
+    }
+    precondition(req.url!.path == "/v1/chat/completions")
+    let obj = try JSONSerialization.jsonObject(with: req.httpBody!) as! [String: Any]
+    precondition(obj["model"] as? String == "mock" && obj["stream"] as? Bool == false)
+    return WireResponse(
+      code: 200, data: Data(#"{"choices":[{"message":{"content":"分析结果"}}]}"#.utf8))
+  })
+let listed = try await ai.models()
+try await ai.test()
+let oneRun = try await ai.explain("测试")
+check(listed == ["mock"] && oneRun == "分析结果", "custom model discovery, test and completion")
+custom.changeAddress("https://second.example.org")
+check(custom.key.isEmpty && custom.model.isEmpty, "endpoint edits discard old credential")
+for invalidBase in [
+  "http://host.example.org", "https://a:b@host.example.org", "https://host.example.org/path?q=key",
+  "https://host.example.org/#access",
+] {
+  let url = try? ModelConfig(address: invalidBase).base()
+  check(url == nil, "reject unsafe model address")
+}
+let sampleRuns = Sample.runs(now: time)
+let mockReport = Analysis(runs: sampleRuns, feeling: .normal, available: 25, now: time)
+let plain = Brief(runs: sampleRuns, now: time, window: .week, report: mockReport, feeling: .normal)!
+check(
+  !plain.text.contains("心率") && !plain.text.contains("滨海") && !plain.text.contains("103.8"),
+  "default brief excludes heart data, titles and coordinates")
+let detailed = Brief(
+  runs: sampleRuns, now: time, window: .month, report: mockReport, feeling: .normal,
+  recovery: history, includePulse: true)!
+check(
+  detailed.text.contains("SDNN") && detailed.text.contains("运动心率")
+    && detailed.text.contains("28 天"), "opt-in recovery and pulse facts")
+check(
+  Brief(runs: sampleRuns, now: time, window: .run, report: mockReport, feeling: .sore) == nil,
+  "discomfort pauses all model advice")
+let denied = ModelClient(
+  config: ai.config, send: { _, _ in WireResponse(code: 401, data: Data("private".utf8)) })
+do {
+  _ = try await denied.explain("test")
+  check(false, "auth rejected")
+} catch ModelError.permission { check(true, "no raw API error reflected") }
 print("Passed \(count) checks.")

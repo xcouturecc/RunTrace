@@ -81,6 +81,19 @@ struct CorosFeed: Sendable {
     return String(decoding: try JSONEncoder().encode(session), as: UTF8.self)
   }
 
+  func healthMetrics(value: String, date: Date = .now) async throws -> Recovery {
+    guard let session = try? JSONDecoder().decode(Session.self, from: Data(value.utf8)),
+      session.valid
+    else { throw SyncIssue.credentials }
+    let start = Recovery.key(day(-28, from: date))
+    let end = Recovery.key(date)
+    let data = try await payload(
+      request("/analyse/dayDetail/query?startDay=\(start)&endDay=\(end)", session: session))
+    var recovery = Recovery(feed, date: date)
+    try recovery.ingest(JSONSerialization.data(withJSONObject: data), kinds: [.hrv, .resting])
+    return recovery
+  }
+
   func original(_ id: String, value: String) async throws -> Data {
     guard let session = try? JSONDecoder().decode(Session.self, from: Data(value.utf8)),
       session.valid

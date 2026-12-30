@@ -110,7 +110,7 @@ final class TrackXML: NSObject, XMLParserDelegate {
   private var lat: Double?, lon: Double?, first: Date?, last: Date?
   private var line = [Point](), lines = [[Point]]()
   private var meters = 0.0, measured = 0.0, duration = 0.0
-  private var bpm = 0, samples = 0, title = ""
+  private var readings = [Int](), title = ""
   func read(_ data: Data) throws -> [Run] {
     let p = XMLParser(data: data)
     p.shouldProcessNamespaces = true
@@ -141,8 +141,7 @@ final class TrackXML: NSObject, XMLParserDelegate {
       meters = 0
       duration = 0
       measured = 0
-      bpm = 0
-      samples = 0
+      readings = []
       title = ""
     case "Lap":
       if first == nil, let stamp = a["StartTime"] {
@@ -181,8 +180,7 @@ final class TrackXML: NSObject, XMLParserDelegate {
     case "DistanceMeters" where parent.last == "Lap": measured += Double(text) ?? 0
     case "hr", "Value":
       if name == "hr" || parent.last == "HeartRateBpm", let n = Int(text), (25...250).contains(n) {
-        bpm += n
-        samples += 1
+        readings.append(n)
       }
     case "Trackpoint", "trkpt":
       guard let lat, let lon else { return }
@@ -199,11 +197,12 @@ final class TrackXML: NSObject, XMLParserDelegate {
       guard (1...2_592_000).contains(elapsed) else { return }
       let km = (measured > 0 ? measured : meters) / 1000
       guard (0.01...2000).contains(km) else { return }
+      let hr = PulseSeries(readings)
       runs.append(
         Run(
           title: title.isEmpty ? "跑步训练" : title, start: first, km: km,
           seconds: Int(elapsed.rounded()),
-          source: tcx ? "TCX" : "GPX", segments: lines, pulse: samples > 0 ? bpm / samples : nil))
+          source: tcx ? "TCX" : "GPX", segments: lines, pulse: hr?.average, pulseSeries: hr))
     default: break
     }
   }

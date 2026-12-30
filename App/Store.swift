@@ -44,6 +44,11 @@ struct Profile: Codable {
   var forwarding: Transfer?
   var lastAttempt: Date?
   var lastSyncSummary: String?
+  var coachModel = ModelConfig()
+  var recovery: Recovery?
+  var showInsights = false
+  var previewFocus = false
+  var previewSettings = false
   var previewCenter = false
   var previewExchange = false
   private var folder: URL {
@@ -66,6 +71,9 @@ struct Profile: Codable {
       let args = ProcessInfo.processInfo.arguments
       if args.contains("-preview") {
         tempMode = true
+        showInsights = args.contains("-insights")
+        previewFocus = args.contains("-detail")
+        previewSettings = args.contains("-models")
         previewCenter = args.contains("-center")
         previewExchange = args.contains("-exchange")
         if let i = args.firstIndex(of: "-tab"), args.indices.contains(i + 1) {
@@ -74,6 +82,7 @@ struct Profile: Codable {
         return
       }
     #endif
+    loadModel()
     if FileManager.default.fileExists(atPath: url.path) {
       do {
         personal = try JSONDecoder().decode(Profile.self, from: Data(contentsOf: url))
@@ -113,6 +122,7 @@ struct Profile: Codable {
   }
   func toggleDemo() {
     if demo && !save(personal) { return }
+    recovery = nil
     demo.toggle()
     message = nil
   }
@@ -127,12 +137,15 @@ struct Profile: Codable {
     do {
       if !tempMode {
         for f in Feed.allCases where f != .health { try Vault.remove(f) }
+        try Vault.remove(nil)
       }
     } catch {
       message = error.localizedDescription
       return
     }
     lastSyncSummary = nil
+    recovery = nil
+    coachModel = ModelConfig()
     cancelBackground()
     if save(Profile()) { message = "本机记录已清空，原始文件和 Apple 健康未改动。" }
   }
@@ -196,7 +209,7 @@ enum Sources {
     let store = HKHealthStore()
     let distance = HKQuantityType(.distanceWalkingRunning)
     let read: Set<HKObjectType> = [
-      HKWorkoutType.workoutType(), HKSeriesType.workoutRoute(), distance,
+      HKWorkoutType.workoutType(), HKSeriesType.workoutRoute(), distance, HealthReader.pulse,
     ]
     if authorize { try await store.requestAuthorization(toShare: [], read: read) }
     let anchor = try state.anchor.flatMap {
@@ -238,19 +251,14 @@ enum Sources {
       var run = Run(
         title: "跑步训练", start: workout.startDate, km: meters / 1000, seconds: Int(workout.duration),
         source: "Apple 健康", externalID: workout.uuid.uuidString)
-      do {
-        let q = HKSampleQueryDescriptor(
-          predicates: [.workoutRoute(HKQuery.predicateForObjects(from: workout))],
-          sortDescriptors: [SortDescriptor(\.startDate)])
-        for route in try await q.result(for: store) {
-          var line = [Point]()
-          for try await loc in HKWorkoutRouteQueryDescriptor(route).results(for: store) {
-            let point = Point(lat: loc.coordinate.latitude, lon: loc.coordinate.longitude)
-            if point.valid { line.append(point) }
-          }
-          if line.count > 1 { run.segments.append(line) }
-        }
-      } catch { failures += 1 }
+      if let value = workout.statistics(for: HealthReader.pulse)?.averageQuantity()?.doubleValue(
+        for: HealthReader.bpm), (25...250).contains(value)
+      {
+        run.pulse = Int(value.rounded())
+      }
+      do { run.segments = try await HealthReader.route(workout, store: store) } catch {
+        failures += 1
+      }
       run.simplify()
       runs.append(run)
     }
@@ -259,20 +267,43 @@ enum Sources {
   }
 }
 
-enum DeviceCoach {
-  static var ready: Bool {
-    SystemLanguageModel.default.isAvailable
-      && SystemLanguageModel.default.supportsLocale(Locale(identifier: "zh-Hans"))
+extension Store {
+  func loadModel() {
+    guard !tempMode, let raw = try? Vault.access(nil),
+      let config = try? JSONDecoder().decode(ModelConfig.self, from: Data(raw.utf8))
+    else { return }
+    coachModel = config
   }
-  static func explain(_ report: Analysis, topic: String) async throws -> String {
+  func setModel(_ config: ModelConfig) throws {
+    let c = config.remote ? try config.checked() : config
+    if !tempMode {
+      if c == ModelConfig() {
+        try Vault.remove(nil)
+      } else {
+        try Vault.write(String(decoding: try JSONEncoder().encode(c), as: UTF8.self), for: nil)
+      }
+    }
+    coachModel = c
+  }
+}
+
+enum DeviceCoach {
+  static var issue: String? {
+    let model = SystemLanguageModel.default
+    switch model.availability {
+    case .available:
+      return model.supportsLocale(Locale(identifier: "zh-Hans")) ? nil : "端侧模型暂不支持简体中文。"
+    case .unavailable(.modelNotReady): return "Apple 端侧模型尚未准备好。"
+    case .unavailable(.deviceNotEligible): return "当前设备不支持 Apple 端侧模型。"
+    case .unavailable: return "Apple 智能未开启或当前不可用。"
+    @unknown default: return "端侧模型暂时不可用。"
+    }
+  }
+  static func explain(_ prompt: String) async throws -> String {
     let session = LanguageModelSession(
-      model: SystemLanguageModel.default,
-      instructions:
-        "你是跑步日志的编辑。用简体中文、两三句自然短句回答。只解释已给出的事实和计划，不添加训练项目、数据、目标或强度。不要判断健康状态或提供医疗意见。不要使用 Markdown。")
-    let prompt = [topic, report.evidence, report.context, report.headline, report.detail].joined(
-      separator: "\n")
+      model: SystemLanguageModel.default, instructions: Brief.instructions)
     return try await session.respond(
-      to: prompt, options: GenerationOptions(temperature: 0.25, maximumResponseTokens: 260)
+      to: prompt, options: GenerationOptions(temperature: 0.25, maximumResponseTokens: 500)
     ).content
   }
 }

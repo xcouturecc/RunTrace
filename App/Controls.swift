@@ -49,13 +49,9 @@ struct Settings: View {
 struct Coach: View {
   @Environment(Store.self) var store
   @Environment(\.accessibilityReduceMotion) var reduced
-  @State private var response = ""
-  @State private var question = "为什么这样安排？"
-  @State private var running = false
+  @State private var metrics = false
   @State private var copiedAt: Date?
   private var copied: Bool { copiedAt != nil }
-  @State private var failed = false
-  @State private var request: Task<Void, Never>?
   var body: some View {
     let report = store.analysis
     NavigationStack {
@@ -69,6 +65,20 @@ struct Coach: View {
                 Color.pale, in: .capsule)
             }
           }.padding(.top, 8)
+          Button {
+            metrics = true
+          } label: {
+            HStack(spacing: 10) {
+              Image(systemName: "waveform.path.ecg").font(.title2)
+              VStack(alignment: .leading, spacing: 3) {
+                Text("今日状态 · AI 分析").font(.headline)
+                Text("睡眠、HRV、静息心率与跑量").font(.caption)
+              }
+              Spacer()
+              Image(systemName: "chevron.right").font(.footnote.bold())
+            }.padding(.horizontal, 16).padding(.vertical, 12).foregroundStyle(Color.leaf)
+              .background(Color.pale, in: .rect(cornerRadius: 20))
+          }.buttonStyle(SpringButton()).accessibilityIdentifier("insights")
           VStack(alignment: .leading, spacing: 13) {
             HStack {
               Text("今天感觉怎么样？").font(.headline)
@@ -149,54 +159,16 @@ struct Coach: View {
               .font(.footnote).foregroundStyle(Color.sub)
             }
           }.panel()
-          if report.canExplain {
-            VStack(alignment: .leading, spacing: 12) {
-              Label("端侧 AI 解读", systemImage: "apple.intelligence").font(.headline)
-              if DeviceCoach.ready {
-                Picker("选择问题", selection: $question) {
-                  Text("为什么这样安排？").tag("为什么这样安排？")
-                  Text("跑量如何变化？").tag("跑量如何变化？")
-                }.pickerStyle(.segmented).disabled(running)
-                if !response.isEmpty { Text(response).font(.subheadline).lineSpacing(3) }
-                if failed { Text("这次未能生成解读。可重试或查看上方训练依据。").font(.footnote) }
-                Button {
-                  running = true
-                  failed = false
-                  response = ""
-                  request = Task {
-                    defer { if !Task.isCancelled { running = false } }
-                    do {
-                      let result = try await DeviceCoach.explain(report, topic: question)
-                      if !Task.isCancelled { response = result }
-                    } catch { if !Task.isCancelled { failed = true } }
-                  }
-                } label: {
-                  HStack {
-                    if running { ProgressView() }
-                    Text(running ? "正在解读…" : "生成解读")
-                  }.frame(maxWidth: .infinity, minHeight: 34)
-                }.buttonStyle(.glassProminent).foregroundStyle(Color.onLeaf).disabled(running)
-                Text("仅使用汇总数据，不含位置。AI 解读可能出错。").font(.caption).foregroundStyle(Color.sub)
-              } else {
-                Text("当前设备的中文端侧模型不可用。上面的建议由本地规则生成。").font(.subheadline).foregroundStyle(Color.sub)
-              }
-            }.panel()
-          }
           Text("仅供日常运动参考。如有不适，请暂停训练。").font(.caption).foregroundStyle(Color.sub).padding(
             .bottom, 12)
         }.frame(maxWidth: 600).padding(.horizontal, 18)
           .animation(reduced ? nil : .spring(duration: 0.44, bounce: 0.12), value: report.headline)
           .animation(reduced ? nil : .snappy, value: copied)
       }.background(Color.paper).toolbar(.hidden, for: .navigationBar)
-        .onChange(of: report.summary + report.evidence + question + String(store.demo)) { reset() }
-        .onDisappear { reset() }
+        .sheet(isPresented: $metrics) { InsightsView() }
+        .onAppear { if store.showInsights { metrics = true } }
+        .onChange(of: report.summary + report.evidence + String(store.demo)) { copiedAt = nil }
+        .onDisappear { copiedAt = nil }
     }
-  }
-  func reset() {
-    request?.cancel()
-    response = ""
-    failed = false
-    running = false
-    copiedAt = nil
   }
 }
