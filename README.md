@@ -23,7 +23,7 @@
 
 **适用于 iOS 26 及以上版本。** 无需注册跑迹账号，首次打开即可用截图中的示例数据体验。
 
-> **开发分支**　这里增加了[今日状态、运动心率曲线与自定义 AI](Docs/Insights.md)。下方 v0.1.0 下载仍是原有正式版，不包含这些更新。
+> **开发分支**　这里增加了[全天心率、蓝牙心率带](Docs/Heart.md)、[今日状态与自定义 AI](Docs/Insights.md)。下方 v0.1.0 下载仍是原有正式版，不包含这些更新。
 
 ### 下载与安装
 
@@ -66,7 +66,9 @@
 - **记录**　按来源筛选。一次跑步出现在两个平台时，跑迹尝试合并，后到的轨迹可以补回原记录。
 - **足迹**　叠加多次跑步，拖动时间轴回放。默认离线绘制，可切换到 Apple 地图。
 - **教练**　选今天的体感和空闲时间，查看训练建议及依据。在「今日状态 · AI 分析」中，按需查看睡眠、HRV 和静息心率与自己过去 28 天的对比。
-- **运动心率**　打开跑步详情查看心率曲线、平均值、峰值和同配速相似跑步的对照。缺少轨迹时可从已连接的来源补取。
+- **全天与睡眠心率**　教练页打开「全天心率 · 睡眠 · 心率带」，选择日期和来源。Apple Watch 通过 Apple 健康读取，佳明使用个人 API，高驰使用它写入 Apple 健康的记录。
+- **蓝牙心率带**　在「心率带」里扫描标准蓝牙设备，查看实时心率。跑完后标记结束，继续佩戴 2 分 10 秒，查看第 1 和第 2 分钟的心率变化。
+- **运动心率**　打开跑步详情查看心率曲线、峰值和相似跑步对照。可以按手表设置五个心率区间。时间、距离和心率采样充分时还会计算心率漂移。[读取范围、计算方法和设备限制 →](Docs/Heart.md)
 - **AI 分析**　在「模型设置」里选 Apple 端侧模型，或填入兼容 Chat Completions 的 HTTPS 地址、密钥和模型 ID。可以只复盘一趟，也可以比较最近 7 天或 28 天。
 
 佳明、Apple 健康可读取三项状态指标。高驰从训练中心读取 HRV 和静息心率，睡眠可从高驰写入 Apple 健康的记录补充。各项以实际授权和设备记录为准。[查看读取方式和模型配置 →](Docs/Insights.md)
@@ -99,7 +101,7 @@ RunTrace is a running journal for iPhone. Bring together runs from Garmin, COROS
 
 **Requires iOS 26 or later.** The app interface is currently in Simplified Chinese. Explore the sample runs shown above without creating a RunTrace account.
 
-> **Development branch** — [Daily metrics, workout heart rate charts and custom AI](Docs/Insights.md) are in development. The v0.1.0 downloads below do not include these changes.
+> **Development branch** — [All-day heart rate and Bluetooth straps](Docs/Heart.md), [daily metrics and custom AI](Docs/Insights.md) are in development. The v0.1.0 downloads below do not include these changes.
 
 ### Download and install
 
@@ -136,7 +138,9 @@ Connections start in read-only mode. You can enable either direction of **Apple 
 - **记录 · Log** filters runs by source. RunTrace tries to merge duplicates and fill in missing routes as they arrive.
 - **足迹 · Routes** overlays runs and lets you replay them on a timeline. Routes render offline by default, with Apple Maps available on demand.
 - **教练 · Coach** adjusts a daily plan to how you feel and the time you have. Open **今日状态 · AI 分析** to compare sleep, HRV and resting heart rate with your own previous 28 days.
-- **运动心率 · Heart rate** shows recorded samples, average and peak heart rate, and comparisons with runs at a similar pace and distance. Open a run to fetch missing data from a linked source.
+- **全天心率 · Daily heart rate** shows all-day and overnight measurements by date. Choose Apple Health for Apple Watch, Garmin's personal API for Garmin, or COROS samples shared with Apple Health.
+- **心率带 · Bluetooth straps** lets you connect a standard Bluetooth LE heart rate monitor and see live readings. Mark your finish and keep wearing the sensor for another 130 seconds to review the change at one and two minutes.
+- **运动心率 · Workout heart rate** shows recorded samples, average and peak heart rate, and comparisons with similar runs. Set four thresholds to split the samples into five zones. Cardiac drift requires adequate heart rate, time and distance data. [Details and limitations →](Docs/Heart.md)
 - **AI 分析 · AI review** covers a single workout, 7 days or 28 days. In **模型设置**, select Apple's on-device model or enter a Chat Completions-compatible HTTPS endpoint, API key and model ID.
 
 Garmin and Apple Health can provide all three daily metrics. COROS Training Hub supplies HRV and resting heart rate when available. You can optionally add sleep records shared by COROS with Apple Health. [Setup and limitations in Chinese →](Docs/Insights.md)
