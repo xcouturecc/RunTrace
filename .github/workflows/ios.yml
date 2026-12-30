@@ -22,7 +22,7 @@ jobs:
   simulator:
     # Keep installation builds on Apple silicon. The simulator follows the host architecture.
     runs-on: ${{ github.ref == 'refs/heads/main' && 'macos-26' || inputs.runner == 'macos-15' && 'macos-15' || inputs.runner == 'macos-26' && 'macos-26' || 'macos-26-intel' }}
-    timeout-minutes: 24
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
         with:
@@ -62,6 +62,8 @@ jobs:
           mkdir -p Packages
           ditto -c -k --keepParent "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/RunTrace.app" Packages/RunTrace-Simulator.zip
           unzip -tq Packages/RunTrace-Simulator.zip
+      - name: Start iOS while compiling the device target
+        run: xcrun simctl boot "$SIM" || xcrun simctl bootstatus "$SIM" -b
       - name: Build unsigned iPhone app on GitHub
         run: |
           set -eu
@@ -89,50 +91,35 @@ jobs:
           path: Packages/
           if-no-files-found: error
           retention-days: 14
-      - name: Capture synthetic previews
+      - name: Exercise heart graphs, dashboard, models, privacy and sample isolation
         if: "!cancelled() && steps.simulator_build.outcome == 'success'"
-        id: previews
+        id: exercise
+        run: |
+          set -eu
+          xcrun simctl bootstatus "$SIM" -b
+          xcodebuild -project RunTrace.xcodeproj -scheme RunTrace -configuration Debug -destination "platform=iOS Simulator,arch=$(uname -m),id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" -resultBundlePath "$RUNNER_TEMP/review.xcresult" -parallel-testing-enabled NO test-without-building
+      - name: Export the screens captured after their UI checks
+        if: "!cancelled() && (steps.exercise.outcome == 'success' || steps.exercise.outcome == 'failure')"
         run: |
           set -eu
           mkdir -p Preview
-          xcrun simctl bootstatus "$SIM" -b
-          xcrun simctl install "$SIM" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/RunTrace.app"
-          for n in 0 1 2 3; do
-            xcrun simctl launch --terminate-running-process "$SIM" studio.runtrace.mobile -preview -tab "$n" -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
-            sleep 4
-            xcrun simctl io "$SIM" screenshot "Preview/$n.png"
-          done
-          xcrun simctl launch --terminate-running-process "$SIM" studio.runtrace.mobile -preview -center -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
-          sleep 4
-          xcrun simctl io "$SIM" screenshot Preview/sync.png
-          xcrun simctl launch --terminate-running-process "$SIM" studio.runtrace.mobile -preview -center -exchange -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
-          sleep 4
-          xcrun simctl io "$SIM" screenshot Preview/exchange.png
-          for screen in insights detail models heart; do
-            if [ "$screen" = "detail" ]; then
-              xcrun simctl launch --terminate-running-process "$SIM" studio.runtrace.mobile -preview -tab 1 -detail -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
-            elif [ "$screen" = "heart" ]; then
-              xcrun simctl launch --terminate-running-process "$SIM" studio.runtrace.mobile -preview -tab 3 -heart -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
-            else
-              xcrun simctl launch --terminate-running-process "$SIM" studio.runtrace.mobile -preview -tab 3 -insights "-$screen" -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
-            fi
-            sleep 4
-            xcrun simctl io "$SIM" screenshot "Preview/$screen.png"
-          done
-          xcrun simctl ui "$SIM" appearance dark
-          xcrun simctl launch --terminate-running-process "$SIM" studio.runtrace.mobile -preview -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
-          sleep 4
-          xcrun simctl io "$SIM" screenshot Preview/dark.png
-          xcrun simctl ui "$SIM" appearance light
-          xcrun simctl terminate "$SIM" studio.runtrace.mobile
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/review.xcresult" --output-path "$RUNNER_TEMP/captures"
+          python3 - <<'PY'
+          import json, os, pathlib, re, shutil
+          folder = pathlib.Path(os.environ["RUNNER_TEMP"]) / "captures"
+          for suite in json.loads((folder / "manifest.json").read_text()):
+              for item in suite["attachments"]:
+                  name = item.get("suggestedHumanReadableName","")
+                  file = item["exportedFileName"]
+                  match = re.search(r"runtrace-(heart|strap|night|3|insights|models|0|sync|exchange|1|2|detail|dark)(?![a-zA-Z0-9])",name+" "+file)
+                  if match:
+                      shutil.copyfile(folder/file,"Preview/"+match[1]+".png")
+          PY
           for image in Preview/*.png; do sips -Z 1150 "$image" >/dev/null; done
       - uses: actions/upload-artifact@v6
-        if: "!cancelled() && steps.previews.outcome == 'success'"
+        if: "!cancelled() && (steps.exercise.outcome == 'success' || steps.exercise.outcome == 'failure')"
         with:
           name: RunTrace-Previews
           path: Preview/*.png
+          if-no-files-found: error
           retention-days: 7
-      - name: Exercise heart graphs, dashboard, models, privacy and sample isolation
-        if: "!cancelled() && steps.simulator_build.outcome == 'success'"
-        run: |
-          xcodebuild -project RunTrace.xcodeproj -scheme RunTrace -configuration Debug -destination "platform=iOS Simulator,arch=$(uname -m),id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" -parallel-testing-enabled NO test-without-building

@@ -254,6 +254,7 @@ private struct HeartRangeCard: View {
         .chartXSelection(value: $selected)
         .frame(height: 186)
       Text(selectionText).font(.footnote.weight(.medium)).foregroundStyle(color)
+        .accessibilityIdentifier(night ? "nightRange" : "dayRange")
       Divider()
       Text("\(source) · \(window.points.count) 个有效样本").font(.caption).foregroundStyle(Color.sub)
     }.panel(17)

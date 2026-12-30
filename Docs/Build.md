@@ -15,7 +15,7 @@
 | 下载项 | 内容 | 保留时间 |
 | --- | --- | --- |
 | RunTrace-iOS（仅主分支） | 真机用 `RunTrace-unsigned.ipa`、模拟器用 `RunTrace-Simulator.zip`、`SHA256SUMS` | 14 天 |
-| RunTrace-Previews | 今日、同步中心、跨平台同步、记录、足迹、教练、全天心率、状态分析、模型设置、跑步详情和深色首页 | 7 天 |
+| RunTrace-Previews | 今日、同步中心、跨平台同步、记录、足迹、教练、全天心率、睡眠心率、心率带、状态分析、模型设置、跑步详情和深色首页 | 7 天 |
 
 仓库尚未设置 TestFlight 或商店发布。主分支、`feature/**` 分支和 Pull Request 的源码变更会触发托管 macOS 构建，文档更新不会触发。开发分支检查模拟器和真机目标，在模拟器上执行测试，仅上传合成截图，不生成 IPA 或模拟器压缩包。主分支可使用 Run workflow 重新生成产物。
 
