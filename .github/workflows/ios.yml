@@ -14,13 +14,16 @@ concurrency:
   cancel-in-progress: true
 jobs:
   simulator:
-    runs-on: macos-26
+    runs-on: ${{ startsWith(github.ref, 'refs/heads/feature/') && 'macos-15' || 'macos-26' }}
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Check formats, duplicate handling and training logic
+      - name: Select Xcode 26.3 for development checks
+        if: startsWith(github.ref, 'refs/heads/feature/')
+        run: echo 'DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer' >> "$GITHUB_ENV"
+      - name: Check file formats, transfers, heart rate, recovery and model privacy
         run: |
           xcodebuild -version
           swiftc Core/*.swift Tests/main.swift -o "$RUNNER_TEMP/checks"

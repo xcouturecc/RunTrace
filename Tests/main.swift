@@ -29,9 +29,10 @@ check(RunFile.polyline("~~").isEmpty, "malformed polyline")
 
 func littleEndian(_ n: Int) -> [UInt8] { (0..<4).map { UInt8(truncatingIfNeeded: n >> (8 * $0)) } }
 func fixtureFIT(sport: UInt8) -> Data {
-  var contents: [UInt8] = [64, 0, 0, 20, 0, 2, 0, 4, 0x85, 1, 4, 0x85]
+  var contents: [UInt8] = [64, 0, 0, 20, 0, 3, 0, 4, 0x85, 1, 4, 0x85, 3, 1, 2]
   for n in 0...1 {
     contents += [0] + littleEndian(13_000_000 + n * 1000) + littleEndian(1_200_000_000 + n * 12000)
+    contents.append(UInt8(150 + n * 16))
   }
   contents += [65, 0, 0, 18, 0, 5, 2, 4, 0x86, 5, 1, 0, 8, 4, 0x86, 9, 4, 0x86, 16, 1, 2]
   contents += [1] + littleEndian(1_000_000_000) + [sport]
@@ -466,4 +467,39 @@ do {
   _ = try await denied.explain("test")
   check(false, "auth rejected")
 } catch ModelError.permission { check(true, "no raw API error reflected") }
+
+check(
+  fit[0].pulseSeries?.maxBPM == 166 && fit[0].pulseSeries?.average == 158,
+  "FIT samples and peak heart rate")
+check(
+  firstBatch.runs[0].pulseSeries?.maxBPM == 166 && firstBatch.runs[0].pulse == 142,
+  "Garmin keeps device average with detailed sensor curve")
+check(tcx[0].pulseSeries?.count == 1, "retain sparse TCX heart samples without inventing a curve")
+let primary = Run(
+  title: "Original", start: day(-1), km: 5, seconds: 1500, source: "FIT", pulse: 145)
+var lastRuns = [Run]()
+for i in 1...4 {
+  var item = Run(
+    title: "Past", start: day(-i - 1), km: 5, seconds: 1500, source: "FIT", pulse: 139 + i)
+  if i == 4 {
+    item.source = "other"
+    item.pulse = 220
+  }
+  lastRuns.append(item)
+}
+var fast = Run(title: "Fast", start: day(-7), km: 5, seconds: 1120, source: "FIT", pulse: 192)
+lastRuns.append(fast)
+let comparePulse = PulseComparison(run: primary, runs: lastRuns)
+check(
+  comparePulse?.typical == 141 && comparePulse?.count == 3,
+  "compare heart rates only for similar pace distance and source")
+let privateBrief = Brief(
+  runs: sampleRuns, now: time, window: .month, report: mockReport, feeling: .tired,
+  recovery: history, includePulse: false)!
+check(
+  !privateBrief.text.contains("疲惫") && !privateBrief.text.contains("SDNN")
+    && !privateBrief.text.contains("心率"), "default custom prompt never includes personal recovery")
+check(
+  combined[0].routeSource == Feed.garminCN.name && combined[0].pulseSeries != nil,
+  "merged activity retains contributing track source and pulse samples")
 print("Passed \(count) checks.")

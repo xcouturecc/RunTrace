@@ -181,7 +181,10 @@ extension Store {
       if let readings {
         updated.pulseSeries = readings
         updated.pulseSource = feed.name
-        updated.pulse = updated.pulse ?? readings.average
+        if updated.pulse == nil {
+          updated.pulse = readings.average
+          updated.averagePulseSource = feed.name
+        }
       }
       updated.simplify()
       p.runs[i] = updated

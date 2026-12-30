@@ -54,6 +54,12 @@ struct RunSensors: View {
         } else {
           Text("没有运动心率。可从设备补取，或导入含心率的运动文件。").font(.footnote).foregroundStyle(Color.sub)
         }
+        if let comparison = PulseComparison(run: run, runs: store.runs) {
+          Text(comparison.summary).font(.footnote).foregroundStyle(Color.sub)
+          if comparison.typical != nil {
+            Text("同一来源 · 距离相差不超过 20% · 配速相差不超过 5%").font(.caption2).foregroundStyle(Color.sub)
+          }
+        }
         if !store.detailSources(run).isEmpty {
           Divider()
           ForEach(store.detailSources(run)) { f in

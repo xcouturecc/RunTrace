@@ -50,11 +50,11 @@ struct InsightsView: View {
               .subheadline.bold()
             ).lineLimit(2)
             if let reason = DeviceCoach.issue, !model.remote {
-              Text(reason + " 可配置兼容 Chat Completions 的模型，或使用下方本地分析。").font(.footnote)
+              Text(reason + " 可配置兼容 Chat Completions 的模型，或查看本地分析依据。").font(.footnote)
                 .foregroundStyle(Color.sub)
             }
             if model.remote {
-              Toggle(target == .run ? "附带平均和峰值运动心率" : "附带今日健康指标和运动心率摘要", isOn: $shareMetrics).font(
+              Toggle(target == .run ? "附带平均和峰值运动心率" : "附带体感、今日指标与运动心率摘要", isOn: $shareMetrics).font(
                 .subheadline
               ).disabled(analyzing)
               Text("仅在你逐次确认后发送。不会附带路线、标题、具体日期或逐条心率。自定义服务可能收费。").font(.caption).foregroundStyle(

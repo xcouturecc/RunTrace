@@ -7,6 +7,35 @@ enum ReviewWindow: String, CaseIterable, Identifiable, Sendable {
   var id: String { rawValue }
 }
 
+struct PulseComparison: Sendable {
+  let current: Int
+  let typical: Int?
+  let count: Int
+  init?(run: Run, runs: [Run]) {
+    guard let rate = run.pulse, run.km > 0 else { return nil }
+    let pace = Double(run.seconds) / run.km
+    let earliest = day(-56, from: run.start)
+    let readings = runs.compactMap { other -> Double? in
+      guard let hr = other.pulse, other.start < run.start, other.start >= earliest,
+        other.id != run.id, other.km > 0, abs(other.km / run.km - 1) <= 0.2,
+        (other.averagePulseSource ?? other.source) == (run.averagePulseSource ?? run.source),
+        abs(Double(other.seconds) / other.km - pace) <= pace * 0.05
+      else { return nil }
+      return Double(hr)
+    }
+    current = rate
+    count = readings.count
+    typical = count >= 3 ? middle(readings).map { Int($0.rounded()) } : nil
+  }
+  var summary: String {
+    guard let typical else { return "此前 8 周有 \(count) 次同来源、相似距离和配速的心率记录，满 3 次再比较。" }
+    let difference = current - typical
+    let comparison =
+      difference == 0 ? "持平" : (difference > 0 ? "高 " : "低 ") + "\(abs(difference)) 次/分"
+    return "此前 8 周 \(count) 次相似跑步的平均心率中位数为 \(typical) 次/分，本次\(comparison)。"
+  }
+}
+
 struct Brief: Equatable, Sendable {
   static let instructions =
     "你是中文跑步日志分析助手。只根据提供的统计摘要，用简体中文分两到三段、约180字解释跑量、节奏和恢复趋势。给出具体数字，说明信息缺口。不要补造数据或推断病因，不给出诊断、药物或强度处方，不做绝对恢复评分。有本地建议时不要改变计划，体感疲惫或不适时不得鼓励继续训练。不要使用 Markdown。"
@@ -39,7 +68,9 @@ struct Brief: Equatable, Sendable {
       let current = runs.filter { $0.start >= start && $0.start <= now }
       let previous = runs.filter { $0.start >= before && $0.start < start }
       let metrics =
-        recovery.flatMap { Calendar.current.isDate($0.date, inSameDayAs: now) ? $0.facts : nil }
+        (includePulse ? recovery : nil).flatMap {
+          Calendar.current.isDate($0.date, inSameDayAs: now) ? $0.facts : nil
+        }
         ?? ""
       guard !current.isEmpty || !previous.isEmpty || !metrics.isEmpty else { return nil }
       lines = [
@@ -54,23 +85,36 @@ struct Brief: Equatable, Sendable {
         }
         lines.append("每周公里数（早到晚）：" + weeks.joined(separator: "、"))
       }
-      lines += [
-        "体感：" + feeling.rawValue, report.context, "本地建议：" + report.headline + "。" + report.detail,
-      ]
+      lines.append(report.context)
+      if includePulse {
+        lines += ["体感：" + feeling.rawValue, "本地建议：" + report.headline + "。" + report.detail]
+      } else {
+        lines[0] = "只分析跑量与平均配速的变化。没有健康数据，不推断身体状态。"
+      }
       if !metrics.isEmpty { lines.append("今日状态，按同一来源和指标单独比较：\n" + metrics) }
     }
     if includePulse {
       if window == .run, let r = run ?? runs.first {
-        if let average = r.pulse { lines.append("本次平均运动心率 \(average) 次/分") }
+        if let comparison = PulseComparison(run: r, runs: runs) {
+          lines.append("本次平均运动心率 \(comparison.current) 次/分。" + comparison.summary)
+        }
         if let sample = r.pulseSeries, sample.count >= 2 {
           lines.append("本次采样峰值 \(sample.maxBPM) 次/分")
         }
       } else {
         let start = day(window == .week ? -6 : -27, from: now)
-        let rates = runs.filter { $0.start >= start && $0.start <= now }.compactMap { $0.pulse }.map
-        { Double($0) }
-        if let m = middle(rates) {
-          lines.append("有记录的 \(rates.count) 次跑步，单次平均运动心率的中位数 \(Int(m.rounded())) 次/分。")
+        let recorded = runs.filter { $0.start >= start && $0.start <= now && $0.pulse != nil }
+        let groups = Dictionary(grouping: recorded) { $0.averagePulseSource ?? $0.source }
+        for (i, source) in groups.keys.sorted().enumerated() {
+          let rates = (groups[source] ?? []).compactMap(\.pulse).map { Double($0) }
+          if let m = middle(rates) {
+            lines.append("来源 \(i+1) 的 \(rates.count) 次跑步，单次平均运动心率的中位数 \(Int(m.rounded())) 次/分。")
+          }
+        }
+        if let r = recorded.first, let comparison = PulseComparison(run: r, runs: runs),
+          comparison.typical != nil
+        {
+          lines.append("最近有记录的一次平均心率 \(comparison.current) 次/分。" + comparison.summary)
         }
       }
     }

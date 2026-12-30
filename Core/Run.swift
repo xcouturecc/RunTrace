@@ -59,6 +59,7 @@ struct Run: Identifiable, Codable, Sendable {
   var pulseSeries: PulseSeries?
   var routeSource: String?
   var pulseSource: String?
+  var averagePulseSource: String?
   var identities: [String] {
     var ids = linkedIDs ?? []
     if let externalID { ids.append(source + ":" + externalID) }
@@ -189,6 +190,7 @@ enum Library {
         }
         if list[i].pulse == nil && r.pulse != nil {
           list[i].pulse = r.pulse
+          list[i].averagePulseSource = r.averagePulseSource ?? r.source
           changed = true
         }
         if changed { report.updated += 1 } else { report.repeated += 1 }
