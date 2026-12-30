@@ -4,7 +4,7 @@
 <h1 align="center">RunTrace · 跑迹</h1>
 <p align="center"><strong>换了手表，跑过的路还在一起。</strong></p>
 <p align="center">
-  <a href="Docs/Sync.md">连接与同步</a>　·　<a href="Docs/Build.md">获取 iOS 构建</a>　·　<a href="PRIVACY.md">数据与隐私</a>
+  <a href="https://github.com/xcouturecc/RunTrace/releases/tag/v0.1.0">下载 v0.1.0 预发布版</a>　·　<a href="Docs/Sync.md">连接与同步</a>　·　<a href="Docs/Build.md">安装与构建</a>　·　<a href="PRIVACY.md">数据与隐私</a>
 </p>
 
 <p align="center">
@@ -16,7 +16,16 @@
 
 跑迹是一本 iPhone 跑步日志。它从佳明、高驰、Apple 健康、Intervals.icu 和 [running_page](https://github.com/yihong0618/running_page) 收集跑步，合并重复记录，画出你走过的路线。想把一场跑步同步到另一个平台，也可以单独选方向。
 
-**iOS 26+ · 开发预览版。** 不需要跑迹账号。截图使用示例数据。[GitHub Actions 提供未签名构建](Docs/Build.md)，安装到 iPhone 前需要自行签名。
+**适用于 iOS 26 及以上版本。** 无需注册跑迹账号，首次打开即可用截图中的示例数据体验。
+
+### 下载与安装
+
+| 使用场景 | v0.1.0 开发预览版 |
+| --- | --- |
+| 在 iPhone 上使用 | [下载未签名 IPA](https://github.com/xcouturecc/RunTrace/releases/download/v0.1.0/RunTrace-unsigned.ipa)。安装前需[自行签名并配置 HealthKit](Docs/Build.md)。 |
+| 在 Mac 上体验 | [下载 iOS 模拟器包](https://github.com/xcouturecc/RunTrace/releases/download/v0.1.0/RunTrace-Simulator.zip)，适用于 Apple 芯片 Mac 上的 iOS 模拟器。 |
+
+[版本说明与校验文件](https://github.com/xcouturecc/RunTrace/releases/tag/v0.1.0) · [所有版本](https://github.com/xcouturecc/RunTrace/releases)
 
 ## 能同步到哪里
 

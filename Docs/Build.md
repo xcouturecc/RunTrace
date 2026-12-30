@@ -1,4 +1,12 @@
-# 构建 RunTrace
+# 获取与构建 RunTrace
+
+## 下载预发布版
+
+在 [GitHub Releases](https://github.com/xcouturecc/RunTrace/releases) 选择版本，展开 Assets。首个预发布版为 [v0.1.0](https://github.com/xcouturecc/RunTrace/releases/tag/v0.1.0)。
+
+- **iPhone**　`RunTrace-unsigned.ipa` 未签名，不能直接安装。需要使用自己的 Apple 开发者团队、唯一的 App ID、HealthKit 权限和匹配的描述文件签名。也可以从源码构建，在 Xcode 的 Signing & Capabilities 中选择团队并设置 Bundle Identifier，保留 HealthKit 能力后运行到已连接的 iPhone。
+- **iOS 模拟器**　在 Apple 芯片 Mac 上解压 `RunTrace-Simulator.zip`，把其中的 `RunTrace.app` 拖入已启动的 iOS 26 或更高版本模拟器。
+- **文件校验**　`SHA256SUMS` 包含同一版本的 IPA 和模拟器压缩包的 SHA-256 校验值。
 
 ## 从 GitHub Actions 获取
 
@@ -8,8 +16,6 @@
 | --- | --- | --- |
 | RunTrace-iOS | 真机用 `RunTrace-unsigned.ipa`、模拟器用 `RunTrace-Simulator.zip`、`SHA256SUMS` | 14 天 |
 | RunTrace-Previews | 今日、同步中心、跨平台同步、记录、足迹、教练和深色首页 | 7 天 |
-
-**未签名 IPA 不能直接安装到 iPhone。** 用自己的 Apple 开发者团队签名时，配置唯一的 App ID、HealthKit 权限和匹配的描述文件。调试用模拟器包只在相应平台的模拟器上运行。
 
 仓库尚未设置 TestFlight 或商店发布。主分支和 Pull Request 的源码变更会触发托管 macOS 构建，文档更新不会触发。需要重新生成产物时，可使用 Run workflow。
 
